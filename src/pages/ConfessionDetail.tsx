@@ -226,10 +226,10 @@ export function ConfessionDetail() {
       </div>
 
       {/* 内容区 */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 flex flex-col gap-4">
         {/* 表白内容卡片 */}
         <div
-          className="p-4"
+          className="p-4 max-w-full min-w-0"
           style={{ background: T.cardBg, border: `1px solid ${T.cardBorder}` }}
         >
           {/* 作者信息 */}
@@ -278,9 +278,9 @@ export function ConfessionDetail() {
             {confession.content}
           </p>
 
-          {/* 操作栏 */}
+          {/* 操作栏（flex-wrap：窄屏下「确认删除/取消」等放不下的按钮换行，防止整卡被撑出视口） */}
           <div
-            className="flex items-center gap-2 pt-3"
+            className="flex flex-wrap items-center gap-2 pt-3"
             style={{ borderTop: `1px solid ${T.divider}` }}
           >
             {/* 左侧：互动按钮 */}
