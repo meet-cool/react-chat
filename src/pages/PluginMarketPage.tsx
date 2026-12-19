@@ -8,7 +8,6 @@ import {
   Settings,
   ChevronRight,
   Star,
-  Trophy,
 } from 'lucide-react';
 import { pluginApi, gameApi, giftApi } from '../lib/api';
 import type { PluginInfo, GameInfo, GiftInfo } from '../lib/api';
