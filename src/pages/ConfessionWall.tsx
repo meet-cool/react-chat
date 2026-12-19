@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -24,6 +24,9 @@ import { ReportDialog } from '../components/ReportDialog';
 
 type ViewMode = 'card' | 'grid';
 type SortType = 'latest' | 'likes' | 'comments';
+
+/** 每页条数（与后端 per_page=20 对齐） */
+const PAGE_SIZE = 20;
 
 interface ConfessionWallProps {
   isMainPage?: boolean;
@@ -379,8 +382,8 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           search: searchVal ?? search,
           sort: sortVal ?? sort,
         });
-        // 第 1 页整体替换，加载更多（p>1）追加
-        setConfessions((prev) => (p > 1 ? [...prev, ...res.items] : res.items));
+        // 分页语义：每次翻页整体替换当前页内容
+        setConfessions(res.items);
         setTotal(res.pagination.total);
         setPage(p);
       } catch (err) {
@@ -443,7 +446,18 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
     loadConfessions(1, search, sort);
   };
 
-  const hasNextPage = page * 20 < total;
+  // 分页：总页数 + 翻页（翻页后回到列表顶部）
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const goToPage = useCallback(
+    async (p: number) => {
+      if (loading || p < 1 || p > totalPages || p === page) return;
+      await loadConfessions(p);
+      listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [loading, totalPages, page, loadConfessions]
+  );
 
   // 头部二级导航小按钮：无边框透明、字号小，保证单行放得下
   const navBtnStyle = {
@@ -591,6 +605,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
 
       {/* 列表 */}
       <div
+        ref={listRef}
         className="flex-1 overflow-y-auto p-4"
         style={
           viewMode === 'grid'
@@ -651,15 +666,26 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           ))
         )}
 
-        {hasNextPage && (
-          <div className="py-3 text-center">
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-center gap-3 py-4">
             <button
-              onClick={() => loadConfessions(page + 1)}
-              disabled={loading}
+              onClick={() => void goToPage(page - 1)}
+              disabled={page <= 1 || loading}
               className="btn btn-sm"
-              style={{ color: T.textMuted }}
+              style={{ color: page <= 1 || loading ? T.textMuted : T.text, opacity: page <= 1 ? 0.5 : 1 }}
             >
-              {loading ? '加载中...' : '加载更多'}
+              上一页
+            </button>
+            <span className="text-xs shrink-0" style={{ color: T.textMuted }}>
+              第 {page} / {totalPages} 页 · 共 {total} 条
+            </span>
+            <button
+              onClick={() => void goToPage(page + 1)}
+              disabled={page >= totalPages || loading}
+              className="btn btn-sm"
+              style={{ color: page >= totalPages || loading ? T.textMuted : T.text, opacity: page >= totalPages ? 0.5 : 1 }}
+            >
+              下一页
             </button>
           </div>
         )}
