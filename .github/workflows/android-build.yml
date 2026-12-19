@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -45,3 +47,11 @@ jobs:
         with:
           name: arcle-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # 打 tag 触发时：自动创建 Release 并附带 APK，公开可下载
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
