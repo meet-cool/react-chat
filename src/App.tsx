@@ -6,6 +6,7 @@ import { AdminAuthProvider } from './lib/AdminContext';
 import { DebugProvider } from './lib/DebugContext';
 import { ToastContainer } from './components/Toast';
 import { DebugOverlay } from './components/DebugOverlay';
+import { KeepaliveGate } from './components/KeepaliveGate';
 import { PageTransition } from './components/PageTransition';
 import { TriviaBar } from './components/TriviaBar';
 import { LoginPage } from './pages/LoginPage';
@@ -274,6 +275,7 @@ function AppContent({ user, setUser }: { user: UserInfo | null; setUser: (u: Use
           {/* ============ english 英语学习模块（多应用子模块，独立账号体系） ============ */}
           <Route path="/english/*" element={<EnglishRoutes />} />
         </Routes>
+        <KeepaliveGate user={user} />
         <ToastContainer />
         <DebugOverlay />
       </PageTransition>
