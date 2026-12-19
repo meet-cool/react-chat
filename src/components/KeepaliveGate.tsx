@@ -6,12 +6,13 @@ import {
   isNativeApp,
   startKeepAlive,
 } from '../lib/native';
+import { startBackgroundNotifier, stopBackgroundNotifier } from '../lib/backgroundNotifier';
 
 const GUIDE_FLAG = 'arcle_native_guide_v1';
 
 /**
  * 原生 App 守门组件（仅 Capacitor 壳内生效，Web 端渲染 null）：
- * 1. 用户登录后启动保活前台服务 + 申请通知权限
+ * 1. 用户登录后启动保活前台服务 + 申请通知权限 + 启动后台消息通知扫描
  * 2. 首次使用弹出「授权引导」覆盖层，带用户完成 自启动/电池白名单 设置
  */
 export function KeepaliveGate({ user }: { user: { id: number } | null }): ReactElement | null {
@@ -20,10 +21,15 @@ export function KeepaliveGate({ user }: { user: { id: number } | null }): ReactE
   const [notified, setNotified] = useState(false);
 
   useEffect(() => {
-    if (!native || !user) return;
+    if (!native || !user) {
+      stopBackgroundNotifier();
+      return;
+    }
     ensureNotificationPermission().then(() => setNotified(true));
     startKeepAlive();
+    startBackgroundNotifier();
     if (!localStorage.getItem(GUIDE_FLAG)) setShowGuide(true);
+    return () => stopBackgroundNotifier();
   }, [native, user]);
 
   if (!native || !user || !showGuide) return null;
