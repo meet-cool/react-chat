@@ -6,6 +6,8 @@ import {
   isNativeApp,
   startKeepAlive,
 } from '../lib/native';
+import { getApiBaseUrl, getToken } from '../lib/api';
+import { setupWebPush } from '../lib/push';
 import { startBackgroundNotifier, stopBackgroundNotifier } from '../lib/backgroundNotifier';
 
 const GUIDE_FLAG = 'arcle_native_guide_v1';
@@ -21,12 +23,18 @@ export function KeepaliveGate({ user }: { user: { id: number } | null }): ReactE
   const [notified, setNotified] = useState(false);
 
   useEffect(() => {
-    if (!native || !user) {
+    if (!user) {
       stopBackgroundNotifier();
       return;
     }
-    ensureNotificationPermission().then(() => setNotified(true));
-    startKeepAlive();
+    if (native) {
+      ensureNotificationPermission().then(() => setNotified(true));
+      // 携带 token/apiBase 供原生服务轮询（每次登录/App 启动刷新凭据）
+      startKeepAlive(getToken(), getApiBaseUrl());
+    } else {
+      // 浏览器/PWA：申请通知权限并登记 Web Push 订阅
+      void setupWebPush();
+    }
     startBackgroundNotifier();
     if (!localStorage.getItem(GUIDE_FLAG)) setShowGuide(true);
     return () => stopBackgroundNotifier();

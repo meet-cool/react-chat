@@ -7,21 +7,32 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
  */
 
 interface KeepAlivePlugin {
-  start(): Promise<void>;
+  start(options?: { token?: string; apiBase?: string }): Promise<void>;
   stop(): Promise<void>;
+  setNotifyEnabled(options: { enabled: boolean }): Promise<void>;
 }
 
 const KeepAlive = registerPlugin<KeepAlivePlugin>('KeepAlive');
 
 export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
 
-/** 启动保活前台服务（仅原生 App 内生效） */
-export async function startKeepAlive(): Promise<void> {
+/** 启动保活前台服务（仅原生 App 内生效）。携带 token/apiBase 供原生层轮询使用 */
+export async function startKeepAlive(token?: string, apiBase?: string): Promise<void> {
   if (!isNativeApp()) return;
   try {
-    await KeepAlive.start();
+    await KeepAlive.start({ token, apiBase });
   } catch {
     // 保活失败不影响主功能
+  }
+}
+
+/** 原生通知开关：App 前台关（应用内提示音接管），回后台开 */
+export async function setKeepAliveNotifyEnabled(enabled: boolean): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await KeepAlive.setNotifyEnabled({ enabled });
+  } catch {
+    // 静默
   }
 }
 
