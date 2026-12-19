@@ -46,8 +46,8 @@ import type {
 // - 生产构建（.env.production 提供 https://hug.met.cc.cd）→ 使用构建期注入值；
 // - 仅当变量完全未定义时回退线上默认值。
 // 注意：必须用 ?? 而非 ||——空字符串是合法的"走同源代理"语义，
-// 用 || 会把空串吞掉回退到生产地址，导致局域网 IP 打开的页面请求打向 api.met.cc.cd 而 Failed to fetch。
-const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'https://api.met.cc.cd';
+// 用 || 会把空串吞掉回退到生产地址，导致局域网 IP 打开的页面请求打向线上而 Failed to fetch。
+const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'https://hug.met.cc.cd';
 const API_STORAGE_KEY = 'arcle_api_base';
 
 export function getApiBaseUrl(): string {
