@@ -218,13 +218,17 @@ export const systemApi = {
 // ============ 鉴权 API ============
 
 export const authApi = {
-  register: (data: { username: string; email: string; password: string; qq?: string }) =>
+  register: (data: { username: string; email: string; password: string; qq?: string; email_code: string }) =>
     post<AuthResult>('/chat/register', data),
 
   login: (data: { account: string; password: string }) =>
     post<AuthResult>('/chat/login', data),
 
   profile: () => get<UserInfo>('/chat/profile'),
+
+  /** 发送邮箱注册验证码（公开接口；成功返回重发冷却秒数，60 秒冷却 + 每小时 5 条限流） */
+  sendEmailCode: (email: string) =>
+    post<{ resend_interval?: number }>('/chat/email/sendCode', { email }),
 };
 
 // ============ 用户 API ============
