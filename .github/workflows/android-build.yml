@@ -32,7 +32,7 @@ jobs:
         env:
           # 与 CF Pages 保持一致；未配置时回退到 src/lib/api.ts 内置默认地址
           # （注意：vars 未配置时是空串而非 null，空串会破坏 API 地址解析，必须兜底）
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL != '' && vars.VITE_API_BASE_URL || 'https://api.met.cc.cd' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL != '' && vars.VITE_API_BASE_URL || 'https://hug.met.cc.cd' }}
 
       - name: 同步到 Android 工程
         run: npx cap sync android

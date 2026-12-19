@@ -116,3 +116,38 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// ===== Web Push 推送（PWA 关闭标签页也能收到） =====
+self.addEventListener('push', (event) => {
+  let data = { title: '弧光', body: '你有新消息', url: '/chat' };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch {
+    if (event.data) data.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || '弧光', {
+      body: data.body || '收到新消息',
+      tag: 'arcle-message',
+      renotify: true,
+      icon: '/pwa-192.png',
+      badge: '/pwa-192.png',
+      data: { url: data.url || '/chat' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/chat';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url.includes(self.location.origin)) {
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});

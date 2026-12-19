@@ -14,7 +14,7 @@ export function getApiBaseUrl() {
     // 默认 API：与主站 lib/api.ts 保持一致。
     // 注意用 ?? 而非 ||：VITE_API_BASE_URL 在开发 .env 中显式置空（走 Vite 同源代理）时
     // 必须保留空串语义，否则回退到生产地址会导致非 localhost origin 下请求 Failed to fetch。
-    const def = import.meta.env.VITE_API_BASE_URL ?? 'https://api.met.cc.cd';
+    const def = import.meta.env.VITE_API_BASE_URL ?? 'https://hug.met.cc.cd';
     // 开发环境 def 为 ''（空串=走同源代理），stored 为空时返回 '' 而非生产地址
     return stored || def;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -24,6 +24,9 @@ import { ReportDialog } from '../components/ReportDialog';
 
 type ViewMode = 'card' | 'grid';
 type SortType = 'latest' | 'likes' | 'comments';
+
+/** 每页条数（与后端 per_page=20 对齐） */
+const PAGE_SIZE = 20;
 
 interface ConfessionWallProps {
   isMainPage?: boolean;
@@ -379,8 +382,8 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           search: searchVal ?? search,
           sort: sortVal ?? sort,
         });
-        // 第 1 页整体替换，加载更多（p>1）追加
-        setConfessions((prev) => (p > 1 ? [...prev, ...res.items] : res.items));
+        // 分页语义：每次翻页整体替换当前页内容
+        setConfessions(res.items);
         setTotal(res.pagination.total);
         setPage(p);
       } catch (err) {
@@ -443,7 +446,31 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
     loadConfessions(1, search, sort);
   };
 
-  const hasNextPage = page * 20 < total;
+  // 分页：总页数 + 翻页（翻页后回到列表顶部）
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const goToPage = useCallback(
+    async (p: number) => {
+      if (loading || p < 1 || p > totalPages || p === page) return;
+      await loadConfessions(p);
+      listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [loading, totalPages, page, loadConfessions]
+  );
+
+  // 头部二级导航小按钮：无边框透明、字号小，保证单行放得下
+  const navBtnStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '4px 8px',
+    background: 'transparent',
+    border: 'none',
+    color: T.textMuted,
+    whiteSpace: 'nowrap',
+    fontSize: 12,
+  } as const;
 
   return (
     <div
@@ -456,127 +483,95 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
     >
       {/* 头部 */}
       <div
-        className="sticky top-0 z-10 px-4 py-3 border-b"
+        className="sticky top-0 z-10 px-3 py-2 border-b"
         style={{ background: T.cardBg, borderColor: T.cardBorder }}
       >
-        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-          <div className="flex items-center gap-3">
+        {/* 标题行：返回 + 标题 | 写表白 */}
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
             {!isMainPage && (
-              <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost" style={{ minWidth: 36 }}>
-                <ArrowLeft size={14} />
+              <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost" style={{ minWidth: 32, padding: '4px 6px' }}>
+                <ArrowLeft size={16} />
               </button>
             )}
-            <div>
-              <h1 className="text-base font-bold flex items-center gap-2" style={{ color: T.text }}>
-                <Heart size={18} style={{ color: T.error }} />
-                表白墙
-              </h1>
-            </div>
+            <h1 className="text-base font-bold flex items-center gap-1.5" style={{ color: T.text }}>
+              <Heart size={17} style={{ color: T.error }} />
+              表白墙
+            </h1>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              onClick={() => navigate('/confessions/new')}
-              className="btn btn-sm"
-              style={{ padding: '4px 12px', background: T.primary, color: '#fff', borderColor: T.primary }}
-            >
-              <SendHorizonal size={14} />
-              写表白
-            </button>
-            <button
-              onClick={() => navigate('/confessions/ranking')}
-              className="btn btn-sm"
-              style={{ padding: '4px 12px', background: 'transparent', border: `1px solid ${T.cardBorder}`, color: T.textMuted }}
-            >
-              <Trophy size={14} /> 排行榜
-            </button>
-            {isLogged && (
-              <button
-                onClick={() => navigate('/confessions/wall')}
-                className="btn btn-sm"
-                style={{ padding: '4px 12px', background: 'transparent', border: `1px solid ${T.cardBorder}`, color: T.textMuted }}
-              >
-                <MapPin size={14} /> 我的表白墙
-              </button>
-            )}
-            {isLogged && (
-              <>
-                <button
-                  onClick={() => navigate('/confessions/mine')}
-                  className="btn btn-sm"
-                  style={{ padding: '4px 12px', background: 'transparent', border: `1px solid ${T.cardBorder}`, color: T.textMuted }}
-                >
-                  <Heart size={14} /> 我的表白
-                </button>
-                <button
-                  onClick={() => navigate('/confessions/bookmarks')}
-                  className="btn btn-sm"
-                  style={{ padding: '4px 12px', background: 'transparent', border: `1px solid ${T.cardBorder}`, color: T.textMuted }}
-                >
-                  <Bookmark size={14} />
-                </button>
-              </>
-            )}
-          </div>
+          <button
+            onClick={() => navigate('/confessions/new')}
+            className="btn btn-sm shrink-0"
+            style={{ padding: '5px 14px', background: T.primary, color: '#fff', borderColor: T.primary }}
+          >
+            <SendHorizonal size={14} />
+            写表白
+          </button>
         </div>
 
-        {/* 搜索和筛选 */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex-1 flex items-center gap-2">
-            <div className="flex-1 relative">
-              <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2"
-                style={{ color: T.textMuted }}
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="搜索表白内容..."
-                className="w-full text-sm pl-8 pr-3"
-                style={{
-                  background: T.inputBg,
-                  border: `1px solid ${T.cardBorder}`,
-                  color: T.text,
-                  borderRadius: '3px',
-                  padding: '6px 10px 6px 28px',
-                  outline: 'none',
-                  width: '100%',
-                }}
-              />
-            </div>
+        {/* 搜索 + 排序 + 主题：单行不换行。
+            注意：全局 css 对 select 强制 width:100%，必须显式收窄否则各自独占一行 */}
+        <div className="flex items-center gap-2 mb-1">
+          <div className="flex-1 min-w-0 relative">
+            <Search
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2"
+              style={{ color: T.textMuted }}
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+              placeholder="搜索表白..."
+              className="w-full text-sm"
+              style={{
+                background: T.inputBg,
+                border: `1px solid ${T.cardBorder}`,
+                color: T.text,
+                borderRadius: '3px',
+                padding: '6px 8px 6px 26px',
+                outline: 'none',
+                width: '100%',
+              }}
+            />
           </div>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortType)}
-            className="text-sm"
+            className="text-sm shrink-0"
             style={{
               background: T.cardBg,
               border: `1px solid ${T.cardBorder}`,
               color: T.text,
               borderRadius: '3px',
-              padding: '4px 6px',
+              padding: '6px 2px',
               outline: 'none',
               cursor: 'pointer',
+              width: 'auto',
+              flex: '0 0 auto',
+              maxWidth: 96,
             }}
           >
             <option value="latest">最新</option>
             <option value="likes">最热</option>
-            <option value="comments">最多评论</option>
+            <option value="comments">评论</option>
           </select>
           <select
             value={theme}
             onChange={(e) => setTheme(e.target.value as ThemeKey)}
-            className="text-sm"
+            className="text-sm shrink-0"
             style={{
               background: T.cardBg,
               border: `1px solid ${T.cardBorder}`,
               color: T.text,
               borderRadius: '3px',
-              padding: '4px 6px',
+              padding: '6px 2px',
               outline: 'none',
               cursor: 'pointer',
+              width: 'auto',
+              flex: '0 0 auto',
+              maxWidth: 84,
             }}
           >
             <option value="ocean">海洋</option>
@@ -584,10 +579,33 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
             <option value="default">默认</option>
           </select>
         </div>
+
+        {/* 二级导航：无边框小链接，单行（窄屏可横滑），不再堆叠成大按钮 */}
+        <div className="flex items-center gap-1 flex-nowrap" style={{ overflowX: 'auto', scrollbarWidth: 'none' }}>
+          <button onClick={() => navigate('/confessions/ranking')} className="btn btn-sm shrink-0" style={navBtnStyle}>
+            <Trophy size={13} /> 排行榜
+          </button>
+          {isLogged && (
+            <button onClick={() => navigate('/confessions/wall')} className="btn btn-sm shrink-0" style={navBtnStyle}>
+              <MapPin size={13} /> 我的表白墙
+            </button>
+          )}
+          {isLogged && (
+            <button onClick={() => navigate('/confessions/mine')} className="btn btn-sm shrink-0" style={navBtnStyle}>
+              <Heart size={13} /> 我的表白
+            </button>
+          )}
+          {isLogged && (
+            <button onClick={() => navigate('/confessions/bookmarks')} className="btn btn-sm shrink-0" style={navBtnStyle} title="我的收藏">
+              <Bookmark size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 列表 */}
       <div
+        ref={listRef}
         className="flex-1 overflow-y-auto p-4"
         style={
           viewMode === 'grid'
@@ -648,15 +666,26 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           ))
         )}
 
-        {hasNextPage && (
-          <div className="py-3 text-center">
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-center gap-3 py-4">
             <button
-              onClick={() => loadConfessions(page + 1)}
-              disabled={loading}
+              onClick={() => void goToPage(page - 1)}
+              disabled={page <= 1 || loading}
               className="btn btn-sm"
-              style={{ color: T.textMuted }}
+              style={{ color: page <= 1 || loading ? T.textMuted : T.text, opacity: page <= 1 ? 0.5 : 1 }}
             >
-              {loading ? '加载中...' : '加载更多'}
+              上一页
+            </button>
+            <span className="text-xs shrink-0" style={{ color: T.textMuted }}>
+              第 {page} / {totalPages} 页 · 共 {total} 条
+            </span>
+            <button
+              onClick={() => void goToPage(page + 1)}
+              disabled={page >= totalPages || loading}
+              className="btn btn-sm"
+              style={{ color: page >= totalPages || loading ? T.textMuted : T.text, opacity: page >= totalPages ? 0.5 : 1 }}
+            >
+              下一页
             </button>
           </div>
         )}
