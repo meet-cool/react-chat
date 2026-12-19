@@ -1,0 +1,3 @@
+# Cloudflare Pages SPA 兜底：所有未命中的路径都交给 index.html 走前端路由
+# 没有这条，BrowserRouter 下刷新/直接打开深链（如 /chat/login）会 404
+/*  /index.html  200
