@@ -53,6 +53,8 @@ export function RoomSettingsModal({
   const [transferTarget, setTransferTarget] = useState<number | null>(null);
   const [transferring, setTransferring] = useState(false);
   const [showTransferConfirm, setShowTransferConfirm] = useState(false);
+  const [selectedMembers, setSelectedMembers] = useState<Set<number>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
 
   // 当前用户在房间的角色
   const isOwner = room?.owner_id === currentUserId;
@@ -70,6 +72,7 @@ export function RoomSettingsModal({
       setTransferTarget(null);
       setShowTransferConfirm(false);
       setInviteSelected([]);
+      setSelectedMembers(new Set());
     }
   }, [open, room]);
 
@@ -192,6 +195,41 @@ export function RoomSettingsModal({
     }
   };
 
+  // 批量设管理员
+  const handleBatchSetAdmin = async () => {
+    if (!room || selectedMembers.size === 0) return;
+    setBatchBusy(true);
+    try {
+      await roomApi.batchSetAdmin(room.id, [...selectedMembers], true);
+      addToast(`已将 ${selectedMembers.size} 人设为管理员`, 'success');
+      setSelectedMembers(new Set());
+      await loadMembers();
+      onMembersChanged?.();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : '批量操作失败，请确认后端已部署', 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  // 批量踢出
+  const handleBatchKick = async () => {
+    if (!room || selectedMembers.size === 0) return;
+    if (!confirm(`确定踢出已选的 ${selectedMembers.size} 名成员？`)) return;
+    setBatchBusy(true);
+    try {
+      await roomApi.batchKick(room.id, [...selectedMembers]);
+      addToast(`已踢出 ${selectedMembers.size} 人`, 'info');
+      setSelectedMembers(new Set());
+      await loadMembers();
+      onMembersChanged?.();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : '批量操作失败，请确认后端已部署', 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   // 邀请好友
   const handleInvite = async () => {
     if (!room || inviteSelected.length === 0) return;
@@ -219,6 +257,15 @@ export function RoomSettingsModal({
     setInviteSelected((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  };
+
+  const toggleMemberSelect = (id: number) => {
+    setSelectedMembers((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
   // 按角色排序成员：群主 → 管理员 → 普通成员
@@ -481,7 +528,44 @@ export function RoomSettingsModal({
                   暂无成员
                 </div>
               ) : (
-                sortedMembers.map((m) => {
+                <>
+                  {isManager && (
+                    <div
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                      style={{
+                        background: 'var(--color-card-alt)',
+                        border: '1px solid var(--color-border-light)',
+                      }}
+                    >
+                      <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        {selectedMembers.size > 0
+                          ? `已选 ${selectedMembers.size} 人`
+                          : '勾选成员后可批量操作'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={handleBatchSetAdmin}
+                          disabled={selectedMembers.size === 0 || batchBusy}
+                          className="btn btn-sm"
+                        >
+                          <Shield size={13} /> 批量设管理员
+                        </button>
+                        <button
+                          onClick={handleBatchKick}
+                          disabled={selectedMembers.size === 0 || batchBusy}
+                          className="btn btn-sm"
+                          style={{
+                            background: 'var(--color-error-bg)',
+                            color: 'var(--color-error)',
+                            borderColor: 'var(--color-error-light)',
+                          }}
+                        >
+                          <UserMinus size={13} /> 批量踢出
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {sortedMembers.map((m) => {
                   const mIsOwner = m.is_owner;
                   const mIsAdmin = m.role === 'admin';
                   const isMe = m.id === currentUserId;
@@ -494,6 +578,33 @@ export function RoomSettingsModal({
                         border: '1px solid var(--color-border-light)',
                       }}
                     >
+                      {isManager && !mIsOwner && (
+                        <button
+                          type="button"
+                          onClick={() => toggleMemberSelect(m.id)}
+                          className="w-11 h-11 flex items-center justify-center shrink-0 transition-colors"
+                          style={{ cursor: 'pointer' }}
+                          aria-label={`选择 ${m.username}`}
+                        >
+                          <span
+                            className="w-5 h-5 flex items-center justify-center"
+                            style={
+                              selectedMembers.has(m.id)
+                                ? {
+                                    background: 'var(--color-primary)',
+                                    color: '#FFFFFF',
+                                    border: '1px solid var(--color-primary)',
+                                  }
+                                : {
+                                    background: 'transparent',
+                                    border: '1px solid var(--color-border)',
+                                  }
+                            }
+                          >
+                            {selectedMembers.has(m.id) && <Check size={14} />}
+                          </span>
+                        </button>
+                      )}
                       <Avatar username={m.username} avatar={m.avatar} size={36} online={m.online} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -567,7 +678,8 @@ export function RoomSettingsModal({
                       )}
                     </div>
                   );
-                })
+                })}
+                </>
               )}
             </div>
           )}

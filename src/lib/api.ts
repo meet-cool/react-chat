@@ -291,6 +291,12 @@ export const roomApi = {
 
   kick: (id: number, userId: number) =>
     post<null>(`/chat/rooms/${id}/kick`, { user_id: userId }),
+
+  batchKick: (id: number, userIds: number[]) =>
+    post<{ kicked: number }>(`/chat/rooms/${id}/batch-kick`, { user_ids: userIds }),
+
+  batchSetAdmin: (id: number, userIds: number[], isAdmin: boolean) =>
+    post<{ changed: number }>(`/chat/rooms/${id}/batch-admin`, { user_ids: userIds, is_admin: isAdmin }),
 };
 
 // ============ 消息 API ============
@@ -772,6 +778,16 @@ export const pluginApi = {
   detail: (slug: string) => get<any>(`/chat/plugins/${slug}`),
   saveConfig: (slug: string, config: Record<string, unknown>) =>
     put<null>(`/chat/plugins/${slug}/config`, config),
+  /**
+   * 从本地文件安装插件（中档降级版）。
+    * POST /chat/admin/plugins/install，slug 可空 = 扫描全部 app/plugin/ 目录下的 plugin.json。
+   * 后端未部署时返回 404，调用方显示「安装功能尚未部署」提示。
+   * 使用 admin token 鉴权。
+   */
+  installFromLocal: (slug?: string) => {
+    const body = slug ? { slug } : {};
+    return adminPost<{ installed: string[]; skipped?: string[] }>('/plugins/install', body);
+  },
 };
 
 // ============================================================

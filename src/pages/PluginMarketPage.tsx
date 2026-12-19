@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Gamepad2,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { pluginApi, gameApi, giftApi } from '../lib/api';
 import type { PluginInfo, GameInfo, GiftInfo } from '../lib/api';
+import { lucideIconMap, PluginFallbackIcon } from '../components/pluginIcons';
 
 interface Props {
   onBack: () => void;
@@ -40,6 +41,23 @@ export function PluginMarketPage({ onBack }: Props) {
   const enabledPlugins = plugins.filter(p => p.status === 1);
   const disabledPlugins = plugins.filter(p => p.status === 0);
 
+  // 动态 section 分组：有 plugin 数据时按 route_path（fallback 用 slug）分组
+  const dynamicSections = useMemo(() => {
+    if (enabledPlugins.length === 0) return null;
+    const groups = new Map<string, PluginInfo[]>();
+    for (const p of enabledPlugins) {
+      const key = p.route_path || p.slug;
+      const list = groups.get(key) || [];
+      list.push(p);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries()).map(([key, items]) => ({
+      key,
+      items,
+      title: items[0].name,
+    }));
+  }, [enabledPlugins]);
+
   return (
     <div className="min-h-screen" style={{ background: 'var(--color-bg-page)' }}>
       {/* 头部 */}
@@ -54,7 +72,28 @@ export function PluginMarketPage({ onBack }: Props) {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 py-6 space-y-8">
-        {/* 游戏中心 */}
+        {dynamicSections ? (
+          /* 动态 section：有插件数据时按 route_path 分组渲染 */
+          dynamicSections.map(section => (
+            <section key={section.key}>
+              <div className="flex items-center gap-2 mb-4">
+                {(() => {
+                  const Ico = lucideIconMap[section.items[0].icon] || PluginFallbackIcon;
+                  return <Ico size={20} style={{ color: section.items[0].color }} />;
+                })()}
+                <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>{section.title}</h2>
+                <span className="text-xs px-2 py-0.5 rounded-sm" style={{ background: 'var(--color-success-light)', color: 'var(--color-success)' }}>启用中</span>
+              </div>
+              <div className="space-y-2">
+                {section.items.map(plugin => (
+                  <PluginCard key={plugin.slug} plugin={plugin} enabled />
+                ))}
+              </div>
+            </section>
+          ))
+        ) : (
+          <>
+          {/* 游戏中心 */}
         <section>
           <div className="flex items-center gap-2 mb-4">
             <Gamepad2 size={20} style={{ color: 'var(--color-success)' }} />
@@ -180,17 +219,19 @@ export function PluginMarketPage({ onBack }: Props) {
               </>)}
           </div>
         </section>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
 function PluginCard({ plugin, enabled }: { plugin: PluginInfo; enabled: boolean }) {
-  const IconComponent = plugin.icon || 'Plugin';
+  const IconComponent = lucideIconMap[plugin.icon] || PluginFallbackIcon;
   return (
     <div className="flex items-center gap-3 p-3 border" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', opacity: enabled ? 1 : 0.6 }}>
       <div className="w-10 h-10 flex items-center justify-center flex-shrink-0" style={{ background: `${plugin.color}20`, color: plugin.color }}>
-        <Settings size={20} />
+        <IconComponent size={20} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">

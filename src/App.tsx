@@ -21,6 +21,7 @@ import { AdminGuard } from './components/admin/AdminGuard';
 import { AdminAiPage } from './pages/admin/AdminAiPage';
 import { AdminNoticePage } from './pages/admin/AdminNoticePage';
 import { AdminPluginsPage } from './pages/admin/AdminPluginsPage';
+import { AdminPluginInstallPage } from './pages/admin/AdminPluginInstallPage';
 import { PortalPage } from './pages/PortalPage';
 import { ConfessionWall } from './pages/ConfessionWall';
 import { ConfessionPost } from './pages/ConfessionPost';
@@ -224,6 +225,7 @@ function AppContent({ user, setUser }: { user: UserInfo | null; setUser: (u: Use
             <Route path="ai" element={<AdminAiPage />} />
             <Route path="notice" element={<AdminNoticePage />} />
             <Route path="plugins" element={<AdminPluginsPage />} />
+            <Route path="plugins/install" element={<AdminPluginInstallPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

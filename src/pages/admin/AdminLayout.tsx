@@ -18,6 +18,7 @@ import {
   Bot,
   Megaphone,
   Plug,
+  FolderOpen,
 } from 'lucide-react';
 import { useAdminAuth } from '../../lib/AdminContext';
 import { Avatar } from '../../components/Avatar';
@@ -31,6 +32,7 @@ const menuItems = [
   { k: 'ai', label: 'AI广场管理', path: '/admin/ai', icon: Bot },
   { k: 'notice', label: '公告管理', path: '/admin/notice', icon: Megaphone },
   { k: 'plugins', label: '插件管理', path: '/admin/plugins', icon: Plug },
+  { k: 'plugins-install', label: '本地安装插件', path: '/admin/plugins/install', icon: FolderOpen },
 ];
 
 export function AdminLayout() {
@@ -41,6 +43,9 @@ export function AdminLayout() {
 
   const activeKey = useMemo(() => {
     const p = location.pathname;
+    // 精确路径匹配优先（如 /admin/plugins/install 不应误中 /admin/plugins）
+    const exact = menuItems.find((m) => p === m.path);
+    if (exact) return exact.k;
     return menuItems.find((m) => p.startsWith(m.path))?.k ?? 'dashboard';
   }, [location.pathname]);
 

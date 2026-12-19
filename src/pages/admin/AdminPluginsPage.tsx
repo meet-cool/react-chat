@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../lib/AppContext';
+import { getAdminToken } from '../../lib/api';
 
 interface Plugin {
   id: number;
@@ -28,8 +29,8 @@ export function AdminPluginsPage() {
 
   async function loadPlugins() {
     try {
-      const pluginsRes = await fetch('/chat/plugins', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('arcle_token')}` }
+      const pluginsRes = await fetch('/chat/admin/plugins', {
+        headers: { 'Authorization': `Bearer ${getAdminToken()}` }
       });
       const data = await pluginsRes.json();
       setPlugins(data.data || []);
@@ -45,7 +46,7 @@ export function AdminPluginsPage() {
       const newStatus = plugin.status === 1 ? 0 : 1;
       const res = await fetch(`/chat/admin/plugins/${plugin.slug}/status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('arcle_token')}` },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAdminToken()}` },
         body: JSON.stringify({ status: newStatus }),
       });
       const data = await res.json().catch(() => null);
@@ -70,7 +71,10 @@ export function AdminPluginsPage() {
     <div className="space-y-4">
       <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>插件管理</h2>
       <div className="space-y-2">
-        {plugins.map(plugin => (
+        {plugins.length === 0 ? (
+          <div className="p-4 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>暂无插件（请确认 007 迁移已执行）</div>
+        ) : (
+          plugins.map(plugin => (
           <div key={plugin.slug} className="flex items-center gap-4 p-4 border" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
             <div className="w-10 h-10 flex items-center justify-center" style={{ background: `${plugin.color}20`, color: plugin.color }}>
               <span className="text-xl">🔌</span>
@@ -94,7 +98,8 @@ export function AdminPluginsPage() {
               {plugin.status === 1 ? '禁用' : '启用'}
             </button>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );
