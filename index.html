@@ -46,6 +46,11 @@
           title: 'Arcle 区域节点 A',
           desc: 'Arcle 弧光区域服务器。',
           base: 'https://a.arc.co.ink'
+        },
+        'hzyzdxl.us.ci': {
+          title: '菏泽一中大学路',
+          desc: '菏泽一中大学路。',
+          base: 'https://hzyzdxl.us.ci'
         }
       };
 
@@ -72,6 +77,7 @@
       setMeta('[property="og:url"]', config.base + '/');
       setMeta('[name="twitter:title"]', config.title);
       setMeta('[name="twitter:description"]', config.desc);
+      setMeta('[name="apple-mobile-web-app-title"]', config.title);
 
       var canonical = document.querySelector('link[rel="canonical"]');
       if (canonical) canonical.setAttribute('href', config.base + '/');
