@@ -137,6 +137,17 @@ async function request<T>(
   // 超时控制
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // 外部中止信号透传：长轮询调用方（会话切换/卸载）经 ctx.signal 取消在途请求；
+  // 外部 abort 后 fetch 以 DOMException(AbortError) 拒绝，useLongPolling 视为「取消」不退避
+  const externalSignal: AbortSignal | undefined = init.signal ?? undefined;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
 
   let res: Response;
   try {
@@ -144,6 +155,9 @@ async function request<T>(
   } catch (e) {
     clearTimeout(timer);
     if (controller.signal.aborted) {
+      if (externalSignal?.aborted) {
+        throw new DOMException('The user aborted a request.', 'AbortError');
+      }
       throw new Error(`请求超时（${method} ${path}，${Math.round(timeoutMs / 1000)}s 无响应）`);
     }
     throw describeNetworkError(e, method, fullUrl);
@@ -185,7 +199,7 @@ function post<T>(path: string, body?: unknown): Promise<T> {
 }
 
 /** GET 请求 */
-function get<T>(path: string, options?: { timeoutMs?: number }): Promise<T> {
+function get<T>(path: string, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
   return request<T>(path, { method: 'GET', ...options });
 }
 
@@ -312,6 +326,13 @@ export const messageApi = {
     return get<ChatMessage[]>(`/chat/rooms/${roomId}/messages${qs ? `?${qs}` : ''}`, { timeoutMs: 40000 });
   },
 
+  /** 长轮询：后端挂起最长 20s（GET_LOCK 写事件唤醒），至多返回一条新消息；前端拿到响应立即发起下一轮 */
+  poll: (roomId: number, lastId: number, signal?: AbortSignal) =>
+    get<{ last_id: number; message: ChatMessage | null; waited: number; timeout?: boolean }>(
+      `/chat/rooms/${roomId}/poll?last_id=${lastId}&timeout=20`,
+      { timeoutMs: 40000, signal },
+    ),
+
   send: (roomId: number, data: { content: string; type: string; reply_to?: number }) =>
     post<ChatMessage>(`/chat/rooms/${roomId}/messages`, data),
 
@@ -379,6 +400,13 @@ export const conversationApi = {
     // 私聊消息兼作长轮询（after_id 增量拉取），放宽超时
     return get<PrivateMessage[]>(`/chat/conversations/${convId}/messages${qs ? `?${qs}` : ''}`, { timeoutMs: 40000 });
   },
+
+  /** 长轮询：后端挂起最长 20s，至多返回一条对方新消息（不重推自己发的）；前端拿到响应立即发起下一轮 */
+  poll: (convId: number, lastId: number, signal?: AbortSignal) =>
+    get<{ last_id: number; message: PrivateMessage | null; waited: number; timeout?: boolean }>(
+      `/chat/conversations/${convId}/poll?last_id=${lastId}&timeout=20`,
+      { timeoutMs: 40000, signal },
+    ),
 
   send: (convId: number, data: { content: string; type: string; reply_to?: number }) =>
     post<PrivateMessage>(`/chat/conversations/${convId}/messages`, data),

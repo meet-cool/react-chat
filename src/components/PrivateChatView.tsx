@@ -129,16 +129,20 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
   }, [addToast]);
 
   // 增量拉取新消息（顺序阻塞式 Long Polling，替代原 3s 固定间隔 setInterval）
+  // 使用后端 20s 挂起 poll 端点（GET /chat/conversations/:id/poll）替代 after_id 立即返回的
+  // messages 端点：空闲时约 21s 一次请求（此前为 ~1 次/秒），且切换会话/卸载时经
+  // ctx.signal 取消在途请求（避免挂起中的 20s 请求继续占后端 worker）
   // pollFn / onMessage 以 ref 持有最新闭包，保证 hook 传入稳定引用
   const pollFnRef = useRef<(ctx: LongPollContext) => Promise<PrivateMessage[]>>(async () => {
     if (!activeConv) return [];
-    return conversationApi.messages(activeConv.id, { after_id: lastMsgIdRef.current });
+    const data = await conversationApi.poll(activeConv.id, lastMsgIdRef.current);
+    return data.message ? [data.message] : [];
   });
   const onMsgRef = useRef<(payload: PrivateMessage[], ctx: LongPollContext) => void>(() => {});
   pollFnRef.current = async (ctx) => {
     if (!activeConv) return [];
-    void ctx;
-    return conversationApi.messages(activeConv.id, { after_id: lastMsgIdRef.current });
+    const data = await conversationApi.poll(activeConv.id, lastMsgIdRef.current, ctx.signal);
+    return data.message ? [data.message] : [];
   };
   onMsgRef.current = (list) => {
     if (list.length === 0) return;

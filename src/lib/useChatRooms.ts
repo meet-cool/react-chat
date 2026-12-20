@@ -188,16 +188,19 @@ export function useChatRooms(opts: UseChatRoomsOptions): UseChatRoomsReturn {
   }, []);
 
   // Long Polling（顺序阻塞式）
+  // 使用后端 20s 挂起 poll 端点（GET /chat/rooms/:id/poll）替代 after_id 立即返回的
+  // messages 端点；切换房间/卸载时经 ctx.signal 取消在途请求
   const pollFnRef = useRef<(ctx: LongPollContext) => Promise<ChatMessage[]>>(async () => []);
   const onMsgRef = useRef<(payload: ChatMessage[]) => void>(() => {});
   const pollFailRef = useRef<(err: unknown) => void>(() => {});
 
-  pollFnRef.current = async () => {
+  pollFnRef.current = async (ctx) => {
     const room = activeRoomRef.current;
     if (!room) return [];
     // 历史未加载完成前不拉取：避免用旧 lastMessageIdRef 把历史消息当新消息返回
     if (!pollReadyRef.current) return [];
-    return messageApi.list(room.id, { after_id: lastMessageIdRef.current });
+    const data = await messageApi.poll(room.id, lastMessageIdRef.current, ctx.signal);
+    return data.message ? [data.message] : [];
   };
   onMsgRef.current = (list: ChatMessage[]) => {
     if (list.length === 0) return;
