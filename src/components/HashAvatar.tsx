@@ -5,6 +5,8 @@
  * 生成确定性结果，再映射为 5×5 对称色块图案与配色：
  * 同一个群聊/聊天室永远得到同一张头像，不同群聊/聊天室头像互不相同。
  */
+import { useState } from 'react';
+
 
 interface HashAvatarProps {
   seed: string;
@@ -77,5 +79,36 @@ export function HashAvatar({ seed, size = 40, className, title }: HashAvatarProp
         <rect key={i} x={cell.x} y={cell.y} width="1" height="1" fill={cell.c} />
       ))}
     </svg>
+  );
+}
+
+/**
+ * 头像视图：优先渲染真实头像 URL（avatar 字段，如 QQ 头像链接）；
+ * avatar 为空或图片加载失败时，兜底为哈希占位头像（HashAvatar）。
+ * 与后端约定对应（GroupController.php L82）："avatar 为空时前端用 avatar_seed 做哈希生成占位头像"。
+ * failedUrl 记录加载失败的具体 URL，切换到其他头像时自动重试，不会卡在失败态。
+ */
+export function AvatarView({ avatar, seed, size = 40, className, title }: {
+  avatar?: string;
+  seed: string;
+  size?: number;
+  className?: string;
+  title?: string;
+}) {
+  const [failedUrl, setFailedUrl] = useState('');
+  if (!avatar || failedUrl === avatar) {
+    return <HashAvatar seed={seed} size={size} className={className} title={title} />;
+  }
+  return (
+    <img
+      src={avatar}
+      width={size}
+      height={size}
+      alt={title || ''}
+      loading="lazy"
+      className={className}
+      style={{ display: 'block', flexShrink: 0, borderRadius: 3, objectFit: 'cover' }}
+      onError={() => setFailedUrl(avatar)}
+    />
   );
 }

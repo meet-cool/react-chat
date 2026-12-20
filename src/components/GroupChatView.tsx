@@ -7,7 +7,7 @@ import { useLongPolling, type LongPollContext } from '../lib/useLongPolling';
 import { playMessageSound } from '../lib/sound';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
-import { HashAvatar } from './HashAvatar';
+import { AvatarView } from './HashAvatar';
 import { GroupSettingsModal } from './GroupSettingsModal';
 
 interface GroupChatViewProps {
@@ -196,7 +196,7 @@ export function GroupChatView({ group, currentUserId, onBack, onGroupUpdated, on
             <button className="btn btn-sm p-2" onClick={onBack} title="返回群列表" style={{ minHeight: 34, minWidth: 34 }}>
               <ChevronLeft size={16} />
             </button>
-            <HashAvatar seed={detail.avatar_seed} size={38} />
+            <AvatarView avatar={detail.avatar} seed={detail.avatar_seed} size={38} />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h2 className="font-semibold text-sm truncate" style={{ color: 'var(--color-text)' }}>{detail.name}</h2>
@@ -300,7 +300,7 @@ export function GroupChatView({ group, currentUserId, onBack, onGroupUpdated, on
           {members.map((m) => (
             <div key={m.user_id} className="flex items-center gap-2.5 px-3 py-2">
               <div className="relative">
-                <HashAvatar seed={`user:${m.user_id}:${m.username}`} size={32} />
+                <AvatarView avatar={m.avatar} seed={`user:${m.user_id}:${m.username}`} size={32} />
                 {m.online && <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full" style={{ background: 'var(--color-success)', border: '1px solid var(--color-card)' }} />}
               </div>
               <div className="flex-1 min-w-0 flex items-center gap-1.5">

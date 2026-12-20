@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { X, UserCheck, UserX, MicOff, Mic, UserMinus, Crown, ShieldCheck, Megaphone, Loader2 } from 'lucide-react';
 import type { GroupInfo, GroupMember, GroupRequest } from '../types';
 import { groupApi } from '../lib/api';
-import { HashAvatar } from './HashAvatar';
+import { AvatarView } from './HashAvatar';
 
 interface GroupSettingsModalProps {
   open: boolean;
@@ -98,7 +98,7 @@ export function GroupSettingsModal({ open, group, myRole, onClose, onGroupUpdate
         {/* 头部 */}
         <div className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--color-divider)' }}>
           <div className="flex items-center gap-3 min-w-0">
-            <HashAvatar seed={group.avatar_seed} size={36} />
+            <AvatarView avatar={group.avatar} seed={group.avatar_seed} size={36} />
             <div className="min-w-0">
               <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--color-text)' }}>{group.name}</h3>
               <p className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>{group.member_count}/{group.max_members} 人 · 严格管理模式</p>
@@ -146,7 +146,7 @@ export function GroupSettingsModal({ open, group, myRole, onClose, onGroupUpdate
               <div className="py-10 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>暂无待审批申请</div>
             ) : requests.map((r) => (
               <div key={r.id} className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--color-divider)' }}>
-                <HashAvatar seed={`user:${r.user_id}:${r.username}`} size={36} />
+                <AvatarView avatar={r.avatar} seed={`user:${r.user_id}:${r.username}`} size={36} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{r.username}</div>
                   <p className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>{r.message || '申请加入群聊'}</p>
@@ -214,7 +214,7 @@ export function GroupSettingsModal({ open, group, myRole, onClose, onGroupUpdate
               return (
                 <div key={m.user_id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: '1px solid var(--color-divider)' }}>
                   <div className="relative">
-                    <HashAvatar seed={`user:${m.user_id}:${m.username}`} size={36} />
+                    <AvatarView avatar={m.avatar} seed={`user:${m.user_id}:${m.username}`} size={36} />
                     {m.online && (
                       <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full" style={{ background: 'var(--color-success)', border: '1px solid var(--color-card)' }} />
                     )}

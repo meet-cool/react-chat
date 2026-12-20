@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { UsersRound, Plus, Search, CheckCheck, Clock, ShieldCheck, X } from 'lucide-react';
 import type { GroupInfo } from '../types';
 import { groupApi } from '../lib/api';
-import { HashAvatar } from './HashAvatar';
+import { AvatarView } from './HashAvatar';
 
 interface GroupsViewProps {
   activeGroupId: number | null;
@@ -170,7 +170,7 @@ export function GroupsView({ activeGroupId, onSelectGroup, onGroupsChanged, onCl
               onMouseEnter={(e) => { if (activeGroupId !== g.id) e.currentTarget.style.background = 'var(--color-hover-bg)'; }}
               onMouseLeave={(e) => { if (activeGroupId !== g.id) e.currentTarget.style.background = 'transparent'; }}
             >
-              <HashAvatar seed={g.avatar_seed} size={40} />
+              <AvatarView avatar={g.avatar} seed={g.avatar_seed} size={40} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="font-medium text-sm truncate" style={{ color: 'var(--color-text)' }}>{g.name}</span>
@@ -198,7 +198,7 @@ export function GroupsView({ activeGroupId, onSelectGroup, onGroupsChanged, onCl
           </div>
         ) : discoverFiltered.map((g) => (
           <div key={g.id} className="w-full flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--color-divider)' }}>
-            <HashAvatar seed={g.avatar_seed} size={40} />
+            <AvatarView avatar={g.avatar} seed={g.avatar_seed} size={40} />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-sm truncate" style={{ color: 'var(--color-text)' }}>{g.name}</div>
               <p className="text-xs truncate mt-0.5" style={{ color: 'var(--color-text-light)' }}>
