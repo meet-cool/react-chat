@@ -66,7 +66,7 @@ export function PluginMarketPage({ onBack }: Props) {
           ← 返回
         </button>
         <h1 className="text-lg font-semibold flex-1" style={{ color: 'var(--color-text)' }}>
-          插件中心
+          小程序中心
         </h1>
       </div>
 
@@ -195,7 +195,7 @@ export function PluginMarketPage({ onBack }: Props) {
         <section>
           <div className="flex items-center gap-2 mb-4">
             <Settings size={20} style={{ color: 'var(--color-text-muted)' }} />
-            <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>全部插件</h2>
+            <h2 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>全部小程序</h2>
           </div>
           <div className="space-y-2">
             {loading

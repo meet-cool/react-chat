@@ -28,9 +28,9 @@ export function AdminPluginInstallPage() {
       const skipped = data?.skipped || [];
       const msg =
         installed.length > 0
-          ? `已安装 ${installed.length} 个插件：${installed.join('、')}` +
+          ? `已安装 ${installed.length} 个小程序：${installed.join('、')}` +
             (skipped.length > 0 ? `；跳过 ${skipped.length} 个（${skipped.join('、')}）` : '')
-          : '未发现新的未注册插件';
+          : '未发现新的未注册小程序';
       setResult(msg);
       addToast(msg, installed.length > 0 ? 'success' : 'info');
     } catch (e: unknown) {
@@ -52,14 +52,14 @@ export function AdminPluginInstallPage() {
       <div className="flex items-center gap-2">
         <Plug size={20} style={{ color: 'var(--color-primary)' }} />
         <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>
-          从本地文件安装插件
+          从本地文件安装小程序
         </h2>
       </div>
 
       <div className="p-4 border" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
         <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
           将 plugin.json 文件手动放置到 <code className="px-1 py-0.5 text-xs" style={{ background: 'var(--color-card-alt)', color: 'var(--color-text)' }}>app/plugin/&lt;slug&gt;/plugin.json</code> 后，
-          点击下方按钮扫描并安装尚未注册到插件表的项目。
+          点击下方按钮扫描并安装尚未注册到小程序表的项目。
         </p>
 
         <button
@@ -69,7 +69,7 @@ export function AdminPluginInstallPage() {
           style={{ minHeight: 36 }}
         >
           <FolderOpen size={14} />
-          {busy ? '正在扫描…' : '扫描并安装未注册插件'}
+          {busy ? '正在扫描…' : '扫描并安装未注册小程序'}
         </button>
 
         {result && (

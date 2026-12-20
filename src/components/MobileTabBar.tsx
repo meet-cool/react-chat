@@ -139,7 +139,7 @@ const MORE_ITEMS: MoreItem[] = [
   { key: 'moments', label: '朋友圈', icon: Camera },
   { key: 'points', label: '积分中心', icon: Star },
   { key: 'ai', label: 'AI 广场', icon: Sparkles },
-  { key: 'plugins', label: '插件市场', icon: Puzzle },
+  { key: 'plugins', label: '小程序市场', icon: Puzzle },
   { key: 'news', label: '公告', icon: Megaphone },
   { key: 'english', label: '英语学习', icon: GraduationCap },
   { key: 'newRoom', label: '新建聊天室', icon: PlusCircle },

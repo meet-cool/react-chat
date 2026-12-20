@@ -26,7 +26,7 @@ const PAGE_NAMES: Record<string, string> = {
   '/profile/:username': '个人主页',
   '/ai': 'AI 广场',
   '/moments': '朋友圈',
-  '/plugins': '插件市场',
+  '/plugins': '小程序市场',
   '/admin': '管理后台',
   '/debug': '开发者调试',
   '/login': '登录页',

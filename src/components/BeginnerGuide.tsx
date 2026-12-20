@@ -28,8 +28,8 @@ const STEPS: { title: string; desc: string; icon: React.ReactNode }[] = [
     icon: <Heart size={28} />,
   },
   {
-    title: '积分与插件',
-    desc: '签到、发言、被点赞都能赚积分；「积分中心」可兑换商城好礼；「插件市场」内置数独、记忆翻牌、猜数字等小游戏。',
+    title: '积分与小程序',
+    desc: '签到、发言、被点赞都能赚积分；「积分中心」可兑换商城好礼；「小程序市场」内置数独、记忆翻牌、猜数字等小游戏。',
     icon: <Star size={28} />,
   },
   {

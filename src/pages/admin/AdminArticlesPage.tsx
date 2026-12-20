@@ -45,7 +45,7 @@ interface ArticleForm {
   status: number;
 }
 
-const CATEGORY_OPTIONS = ['公告', '插件编写', '使用技巧', '平台指南'];
+const CATEGORY_OPTIONS = ['公告', '小程序编写', '使用技巧', '平台指南'];
 const PER_PAGE = 20;
 
 const inputCls = 'w-full text-sm border p-2.5';

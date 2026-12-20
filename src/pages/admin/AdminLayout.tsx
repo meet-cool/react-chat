@@ -37,8 +37,8 @@ const menuItems = [
   { k: 'ai', label: 'AI广场管理', path: '/admin/ai', icon: Bot },
   { k: 'notice', label: '公告管理', path: '/admin/notice', icon: Megaphone },
   { k: 'articles', label: '文章管理', path: '/admin/articles', icon: FileText },
-  { k: 'plugins', label: '插件管理', path: '/admin/plugins', icon: Plug },
-  { k: 'plugins-install', label: '本地安装插件', path: '/admin/plugins/install', icon: FolderOpen },
+  { k: 'plugins', label: '小程序管理', path: '/admin/plugins', icon: Plug },
+  { k: 'plugins-install', label: '本地安装小程序', path: '/admin/plugins/install', icon: FolderOpen },
 ];
 
 export function AdminLayout() {

@@ -46,7 +46,7 @@ const CATEGORIES: { k: SidebarCategory; label: string; icon: typeof MessageSquar
   { k: 'moments', label: '朋友圈', icon: Camera },
   { k: 'points', label: '积分中心', icon: Star },
   { k: 'extensions', label: 'AI 广场', icon: Sparkles },
-  { k: 'plugins', label: '插件市场', icon: Puzzle },
+  { k: 'plugins', label: '小程序市场', icon: Puzzle },
   { k: 'news', label: '公告', icon: Megaphone },
   { k: 'english', label: '英语学习', icon: GraduationCap },
 ];

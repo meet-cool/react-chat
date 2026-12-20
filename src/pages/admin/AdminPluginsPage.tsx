@@ -69,10 +69,10 @@ export function AdminPluginsPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>插件管理</h2>
+      <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text)' }}>小程序管理</h2>
       <div className="space-y-2">
         {plugins.length === 0 ? (
-          <div className="p-4 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>暂无插件（请确认 007 迁移已执行）</div>
+          <div className="p-4 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>暂无小程序（请确认 007 迁移已执行）</div>
         ) : (
           plugins.map(plugin => (
           <div key={plugin.slug} className="flex items-center gap-4 p-4 border" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}>

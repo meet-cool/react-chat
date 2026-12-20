@@ -36,7 +36,7 @@ interface Pagination {
   last_page: number;
 }
 
-const CATEGORIES = ['全部', '公告', '插件编写', '使用技巧', '平台指南'] as const;
+const CATEGORIES = ['全部', '公告', '小程序编写', '使用技巧', '平台指南'] as const;
 type Category = (typeof CATEGORIES)[number];
 
 const PER_PAGE = 10;
