@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminApi } from '../../lib/api';
+import { normalizeImageUrl } from '../../lib/imageUrl';
 import { useApp } from '../../lib/AppContext';
 import { PaginationBar } from '../../components/admin/PaginationBar';
 import { ModalFooter, ModalShell } from './AdminUsersPage';
@@ -195,7 +196,7 @@ export function AdminRoomsPage() {
                     <div className="flex items-center gap-2 min-w-0">
                       {r.avatar ? (
                         <img
-                          src={r.avatar}
+                          src={normalizeImageUrl(r.avatar)}
                           alt={r.name}
                           className="w-10 h-10 shrink-0"
                           style={{

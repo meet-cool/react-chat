@@ -126,7 +126,9 @@ async function request<T>(
   const method = (init.method || 'GET').toUpperCase();
   const fullUrl = `${getApiBaseUrl()}${path}`;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    // FormData 走 multipart：Content-Type 不能手写（浏览器需生成 multipart boundary），
+    // 否则 PHP 收到 application/json 解析不了 file 字段；JSON body 保持默认 application/json
+    ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init.headers as Record<string, string>),
   };
   // 尊重调用方显式传入的 Authorization（如管理员 token）：仅当未提供时才附加用户 token
@@ -347,6 +349,33 @@ export const messageApi = {
     post<ReportResult>(`/chat/rooms/${roomId}/messages/${msgId}/report`, { reason }),
 
   heartbeat: () => post<{ time: number }>('/chat/heartbeat'),
+};
+
+// ============ 文件上传 API（chat 应用） ============
+
+/** 图片上传结果：url 为 Pan 外链（https://pan.met.cc.cd/down.php/{hash}.{ext}），可直接入库/展示 */
+export interface ImageUploadResult {
+  url: string;
+  pan_id?: string;
+  hash?: string;
+}
+
+export const chatApi = {
+  /**
+   * 图片上传：POST /chat/upload/image（multipart 字段 file，需 Bearer JWT 登录态）。
+   * 白名单 jpg/jpeg/png/webp/gif，≤10MB；422=校验失败，502=Pan 转发失败（request 层已转为 Error）。
+   * 前端严禁直连 Pan API——上传一律走本端点。
+   */
+  uploadImage: (file: File, signal?: AbortSignal) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<ImageUploadResult>('/chat/upload/image', {
+      method: 'POST',
+      body: fd,
+      timeoutMs: 60000, // 上传 + Pan 转发可能慢，放宽默认 15s
+      signal,
+    });
+  },
 };
 
 // ============ 关注 API ============

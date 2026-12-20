@@ -1,3 +1,5 @@
+import { normalizeImageUrl } from '../lib/imageUrl';
+
 interface AvatarProps {
   username: string;
   avatar?: string;
@@ -23,13 +25,15 @@ function getColor(name: string): string {
 export function Avatar({ username, avatar, size = 40, online, onClick }: AvatarProps) {
   const color = getColor(username);
   const initial = username.charAt(0).toUpperCase();
+  // 归一化：Pan 外链绝对 URL 原样，本地相对路径（旧数据）拼 API 基址；空值回退首字母头像
+  const src = normalizeImageUrl(avatar);
 
   const containerStyle: React.CSSProperties = {
     width: size,
     height: size,
     minWidth: size,
     minHeight: size,
-    background: avatar ? `url("${avatar}") center center / cover no-repeat` : color,
+    background: src ? `url("${src}") center center / cover no-repeat` : color,
     color: '#FFFFFF',
     display: 'flex',
     alignItems: 'center',
@@ -46,7 +50,7 @@ export function Avatar({ username, avatar, size = 40, online, onClick }: AvatarP
       style={{ ...containerStyle, cursor: onClick ? 'pointer' : 'default' }}
       onClick={onClick}
     >
-      {!avatar && initial}
+      {!src && initial}
       {online !== undefined && (
         <span
           style={{

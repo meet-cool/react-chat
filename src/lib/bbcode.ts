@@ -3,6 +3,7 @@
  * 流程：先整体 HTML 转义（防注入），再按标签替换；
  * [code] 内不做任何标签解析（原始文本展示）。
  */
+import { normalizeImageUrl } from './imageUrl';
 
 function escapeHtml(s: string): string {
   return s
@@ -79,10 +80,12 @@ export function renderBBCode(input: string): string {
     // [img]url[/img]
     [/\[img\]([\s\S]*?)\[\/img\]/gi, (_m, p1) => {
       const u = safeUrl(p1);
+      // 归一化：Pan 外链（绝对 URL，可能带 ?pwd）原样；站内相对路径（旧数据 /uploads/...）拼 API 基址
+      const src = u ? normalizeImageUrl(u) : null;
       // onerror 兜底：图床 404/防盗链/断网时把 <img> 替换成「图片加载失败」占位，
       // 避免显示浏览器默认破损图片图标
-      return u
-        ? '<img src="' + u + '" alt="图片" class="bbcode-img" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\';var s=this.parentElement;if(s){s.insertAdjacentHTML(\'beforeend\',\'<span class=\\\'bbcode-img-fail\\\' style=\\\'display:inline-block;padding:2px 8px;font-size:12px;color:var(--color-text-muted);background:var(--color-card-alt);border:1px solid var(--color-divider);border-radius:3px>图片加载失败</span>\');}" />'
+      return src
+        ? '<img src="' + src + '" alt="图片" class="bbcode-img" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\';var s=this.parentElement;if(s){s.insertAdjacentHTML(\'beforeend\',\'<span class=\\\'bbcode-img-fail\\\' style=\\\'display:inline-block;padding:2px 8px;font-size:12px;color:var(--color-text-muted);background:var(--color-card-alt);border:1px solid var(--color-divider);border-radius:3px>图片加载失败</span>\');}" />'
         : p1;
     }],
     // [quote] 与 [quote=作者]

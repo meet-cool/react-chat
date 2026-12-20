@@ -6,6 +6,7 @@
  * 同一个群聊/聊天室永远得到同一张头像，不同群聊/聊天室头像互不相同。
  */
 import { useState } from 'react';
+import { normalizeImageUrl } from '../lib/imageUrl';
 
 
 interface HashAvatarProps {
@@ -96,19 +97,22 @@ export function AvatarView({ avatar, seed, size = 40, className, title }: {
   title?: string;
 }) {
   const [failedUrl, setFailedUrl] = useState('');
-  if (!avatar || failedUrl === avatar) {
+  // 归一化：Pan 外链（绝对 URL，可能带 ?pwd）原样；本地相对路径（旧数据）拼 API 基址；
+  // 空值或加载失败时兜底为哈希占位头像。failedUrl 记录的是归一化后的 URL。
+  const src = normalizeImageUrl(avatar);
+  if (!src || failedUrl === src) {
     return <HashAvatar seed={seed} size={size} className={className} title={title} />;
   }
   return (
     <img
-      src={avatar}
+      src={src}
       width={size}
       height={size}
       alt={title || ''}
       loading="lazy"
       className={className}
       style={{ display: 'block', flexShrink: 0, borderRadius: 3, objectFit: 'cover' }}
-      onError={() => setFailedUrl(avatar)}
+      onError={() => setFailedUrl(src)}
     />
   );
 }

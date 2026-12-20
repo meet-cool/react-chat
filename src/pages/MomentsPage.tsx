@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi } from '../lib/api';
+import { authApi, chatApi } from '../lib/api';
 import { momentApi as api } from '../lib/api';
+import { normalizeImageUrl } from '../lib/imageUrl';
 import type { Moment as MomentType, MomentComment, MomentSaveResult, UserInfo } from '../types';
 import { Heart, MessageCircle, Share2, Image as ImageIcon, Send, Trash2, Globe, Lock, Users } from 'lucide-react';
 
@@ -12,14 +13,6 @@ const PRIVACY_OPTIONS: { value: Privacy; label: string; icon: React.ReactNode }[
   { value: 'friends', label: '好友可见', icon: <Users className="w-3.5 h-3.5" /> },
   { value: 'private', label: '仅自己', icon: <Lock className="w-3.5 h-3.5" /> },
 ];
-
-function mockUploadImage(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (e) => resolve(e.target?.result as string);
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function MomentsPage() {
   const navigate = useNavigate();
@@ -223,7 +216,7 @@ export default function MomentsPage() {
         <div className="mx-4 mt-4 bg-[var(--color-card)] border border-[var(--color-border)] p-4">
           <div className="flex gap-3">
             <img
-              src={currentUser.avatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${currentUser.username}`}
+              src={normalizeImageUrl(currentUser.avatar) || `https://api.dicebear.com/7.x/adventurer/svg?seed=${currentUser.username}`}
               alt=""
               className="w-10 h-10 bg-[var(--color-bg-page)] flex-shrink-0"
             />
@@ -239,7 +232,7 @@ export default function MomentsPage() {
                 <div className="flex flex-wrap gap-2 mt-2">
                   {images.map((img, i) => (
                     <div key={i} className="relative w-20 h-20 bg-[var(--color-bg-page)] border border-[var(--color-border)]">
-                      <img src={img} alt="" className="w-full h-full object-cover" />
+                      <img src={normalizeImageUrl(img)} alt="" className="w-full h-full object-cover" />
                       <button onClick={() => setImages(prev => prev.filter((_, idx) => idx !== i))}
                         className="absolute top-0 right-0 bg-[var(--color-error)] text-white w-5 h-5 text-xs flex items-center justify-center">
                         ×
@@ -256,9 +249,19 @@ export default function MomentsPage() {
                   <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden"
                     onChange={async (e) => {
                       const files = Array.from(e.target.files || []).slice(0, 9 - images.length);
-                      const urls = await Promise.all(files.map(mockUploadImage));
-                      setImages(prev => [...prev, ...urls]);
                       e.target.value = '';
+                      if (files.length === 0) return;
+                      // 真实上传：走 Arcle 后端 /chat/upload/image（multipart，Bearer JWT），
+                      // 返回 Pan 外链 url；前端不直连 Pan
+                      setWriting(true);
+                      try {
+                        const urls = await Promise.all(files.map(async (f) => (await chatApi.uploadImage(f)).url));
+                        setImages(prev => [...prev, ...urls]);
+                      } catch (err: unknown) {
+                        alert(err instanceof Error ? err.message : '图片上传失败');
+                      } finally {
+                        setWriting(false);
+                      }
                     }} />
                   <select value={privacy} onChange={e => setPrivacy(e.target.value as Privacy)}
                     className="btn btn-sm text-[var(--color-text-light)] text-xs">
@@ -327,7 +330,7 @@ function MomentCard({ moment, onLike, onView, onDelete }: {
   return (
     <div className="bg-[var(--color-card)] border border-[var(--color-border)]">
       <div className="flex items-center gap-3 px-4 py-3">
-        <img src={moment.avatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${moment.username}`}
+        <img src={normalizeImageUrl(moment.avatar) || `https://api.dicebear.com/7.x/adventurer/svg?seed=${moment.username}`}
           alt="" className="w-10 h-10 bg-[var(--color-bg-page)] flex-shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
@@ -344,7 +347,7 @@ function MomentCard({ moment, onLike, onView, onDelete }: {
           <div className={`grid gap-2 ${(moment.images || []).length === 1 ? 'grid-cols-1' : 'grid-cols-3'}`}>
             {(moment.images || []).map((img, i) => (
               <div key={i} className="aspect-square bg-[var(--color-bg-page)] border border-[var(--color-border)] overflow-hidden cursor-pointer" onClick={onView}>
-                <img src={img} alt="" className="w-full h-full object-cover" />
+                <img src={normalizeImageUrl(img)} alt="" className="w-full h-full object-cover" />
               </div>
             ))}
           </div>
@@ -395,7 +398,7 @@ function MomentDetail({ moment, loading, onLike, onComment, onReplyTo, onClose }
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div className="relative w-full max-w-xl max-h-[85vh] bg-[var(--color-card)] border border-[var(--color-border)] flex flex-col shadow-lg">
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--color-border)]">
-          <img src={moment.avatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${moment.username}`}
+          <img src={normalizeImageUrl(moment.avatar) || `https://api.dicebear.com/7.x/adventurer/svg?seed=${moment.username}`}
             alt="" className="w-10 h-10 bg-[var(--color-bg-page)]" />
           <div className="flex-1">
             <div className="flex items-center gap-2">
@@ -412,7 +415,7 @@ function MomentDetail({ moment, loading, onLike, onComment, onReplyTo, onClose }
             <div className={`grid gap-2 mt-3 ${(moment.images || []).length === 1 ? 'grid-cols-1' : 'grid-cols-3'}`}>
               {(moment.images || []).map((img, i) => (
                 <div key={i} className="aspect-square bg-[var(--color-bg-page)] border border-[var(--color-border)] overflow-hidden">
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={normalizeImageUrl(img)} alt="" className="w-full h-full object-cover" />
                 </div>
               ))}
             </div>
@@ -454,7 +457,7 @@ function MomentDetail({ moment, loading, onLike, onComment, onReplyTo, onClose }
 function CommentItem({ comment, onReply }: { comment: MomentComment; onReply: (c: MomentComment) => void }) {
   return (
     <div className="flex gap-2">
-      <img src={comment.avatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${comment.username}`}
+      <img src={normalizeImageUrl(comment.avatar) || `https://api.dicebear.com/7.x/adventurer/svg?seed=${comment.username}`}
         alt="" className="w-7 h-7 bg-[var(--color-bg-page)] flex-shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <div className="bg-[var(--color-bg-page)] px-3 py-2">
