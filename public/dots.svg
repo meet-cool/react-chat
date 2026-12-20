@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480">
+  <rect width="480" height="480" fill="#F7F5FF"/>
+  <defs>
+    <pattern id="dots" width="60" height="60" patternUnits="userSpaceOnUse">
+      <circle cx="15" cy="15" r="4" fill="#9C27B0" opacity="0.10"/>
+      <circle cx="45" cy="45" r="4" fill="#4FC3F7" opacity="0.10"/>
+    </pattern>
+  </defs>
+  <rect width="480" height="480" fill="url(#dots)"/>
+</svg>
