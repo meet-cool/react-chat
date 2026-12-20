@@ -1,32 +1,28 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Sparkles, Zap, MessageSquare, Trash2, Pencil,
-  ArrowLeft, Bot, CheckCircle, AlertCircle, Menu,
-  Plus, Search, X, ChevronDown, ChevronUp,
-  Settings, Share2, Copy,
-  Pin, PinOff, Archive, ArchiveRestore, Eraser,
-  RefreshCw, ThumbsUp, ThumbsDown, MoreVertical, Brain
-} from 'lucide-react';
-import { aiApi } from '../lib/api';
-import type { AiChat, AiMsg, AiConfig, AiDashboard } from '../types';
+import { Menu, Plus, MoreVertical, X, ThumbsUp, ThumbsDown, RefreshCw, AlertCircle, Send } from 'lucide-react';
+import { aiApi, getToken, clearToken } from '../lib/api';
+import type { AiChat, AiMsg } from '../types';
+import type { AiDashboard, LocalChat } from './ai/types';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useApp } from '../lib/AppContext';
+import { Sidebar, type SidebarActions, type Row } from './ai/Sidebar';
+import { DashboardModal } from './ai/DashboardModal';
+import { HelpModal, DiagModal, NoticeModal } from './ai/InfoModals';
+import { GuestChatView } from './ai/GuestChatView';
+import { ModeBar } from './ai/ModeBar';
+import { presetOf, getCustomPrompt, setCustomPrompt } from './ai/modes';
+import {
+  deleteLocalChat,
+  renameLocalChat,
+  updateLocalChat,
+  backupLocalTxt,
+  localChats as readLocalChats,
+} from './ai/localAi';
+import pkg from '../../package.json';
 
 interface AiPanelPageProps {}
-
-// 快捷提示列表
-const QUICK_PROMPTS = [
-  { label: '精炼表达', prompt: '请用更精炼、直接的方式回答，只保留结论、关键依据和必要步骤。' },
-  { label: '详细说明', prompt: '请补充背景、步骤、示例、边界条件和验证方法。' },
-  { label: '总结要点', prompt: '请总结当前内容的核心要点，并按重要性排序。' },
-  { label: '给出步骤', prompt: '请将解决方案整理为清晰、可执行的步骤。' },
-  { label: '补充示例', prompt: '请结合一个具体示例进一步说明。' },
-  { label: '检查问题', prompt: '请检查前面的结论是否存在遗漏、风险或不准确之处。' },
-];
-
-type SidebarFilter = 'all' | 'pinned';
 
 // 列表/详情行的 status 为数字（0=active 1=archived）；status 端点入参为 'active'|'archived'
 const isArchived = (chat: AiChat) =>
@@ -34,45 +30,40 @@ const isArchived = (chat: AiChat) =>
 
 export function AiPanelPage({ }: AiPanelPageProps) {
   const navigate = useNavigate();
-  const { addToast } = useApp();
+  const { addToast, theme, setTheme } = useApp();
+  // 双轨：游客=localStorage（TXT 本地存储）；登录=后端 ai_chats/ai_msgs
+  const [isGuest] = useState(() => !getToken());
   const [chats, setChats] = useState<AiChat[]>([]);
+  const [localChats, setLocalChats] = useState<LocalChat[]>([]);
   const [loading, setLoading] = useState(true);
-  const [config, setConfig] = useState<AiConfig | null>(null);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
-  const [editingTitle, setEditingTitle] = useState<number | null>(null);
-  const [newTitle, setNewTitle] = useState('');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [filter, setFilter] = useState<SidebarFilter>('all');
+  const [guestActiveId, setGuestActiveId] = useState<string | null>(null); // '0'=草稿/欢迎态
   const [searchQuery, setSearchQuery] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const [clearNonce, setClearNonce] = useState(0);
-  // 草稿会话模式（新建对话未发首条消息前）；null=未处于草稿态
-  const [draftMode, setDraftMode] = useState<'fast' | 'professional' | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);    // 侧栏下半功能菜单展开
+  const [moreOpen, setMoreOpen] = useState(false);     // 顶栏 ⋯ 菜单
+  const [sidebarOpen, setSidebarOpen] = useState(true); // ☰ 侧栏显隐（桌面收起/移动抽屉）
+  const [clearNonce] = useState(0);
+  const [modal, setModal] = useState<'dashboard' | 'help' | 'diag' | 'notice' | null>(null);
 
-  // 会话管理：统一拉全量（含已归档），前端按 status 分组渲染
-  const loadChats = useCallback(async (includeArchived = true) => {
+  // 会话管理：双轨统一拉全量（含已归档），侧栏按 status 分组渲染
+  const loadChats = useCallback(async () => {
+    if (isGuest) {
+      setLocalChats(readLocalChats());
+      setLoading(false);
+      return;
+    }
     try {
-      const list = await aiApi.listChats(includeArchived);
+      const list = await aiApi.listChats(true);
       setChats(list);
     } catch {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  const loadConfig = useCallback(async () => {
-    try {
-      const cfg = await aiApi.config();
-      setConfig(cfg);
-    } catch {
-    }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
     loadChats();
-    loadConfig();
-  }, [loadChats, loadConfig]);
+  }, [loadChats]);
 
   // 把自动生成的标题同步到侧边栏列表
   const updateChatTitle = useCallback((id: number, title: string) => {
@@ -93,7 +84,16 @@ export function AiPanelPage({ }: AiPanelPageProps) {
     loadDashboard();
   }, [loadDashboard]);
 
-  const handleDelete = async (id: number) => {
+  // ── 会话行操作（双轨：guest=localStorage，登录=后端）──
+  const handleDeleteRow = async (row: Row) => {
+    if (row.guest) {
+      deleteLocalChat(row.id);
+      if (guestActiveId === row.id) setGuestActiveId('0');
+      setLocalChats(readLocalChats());
+      addToast('会话已删除', 'success');
+      return;
+    }
+    const id = Number(row.id);
     try {
       await aiApi.deleteChat(id);
       setChats((prev) => prev.filter((c) => c.id !== id));
@@ -104,27 +104,15 @@ export function AiPanelPage({ }: AiPanelPageProps) {
     }
   };
 
-  // 新建对话：进入草稿视图（chatId=0），首条消息以 conv_id=0 发送，
-  // 由后端流式建会话并落库 user 消息（start 事件返回新 conv_id），
-  // 这样「自动标题 / 重新生成」才有已落库的 user 前驱可用。
-  const handleCreateChat = (chatMode: 'fast' | 'professional') => {
-    setActiveChatId(null);
-    setDraftMode(chatMode);
-    setMobileMenuOpen(false);
-  };
-
-  const handleRename = async (id: number, title: string) => {
-    if (!title.trim()) return;
-    try {
-      await aiApi.renameChat(id, title.trim());
-      setChats((prev) => prev.map((c) => (c.id === id ? { ...c, title: title.trim() } : c)));
-      setEditingTitle(null);
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : '重命名失败', 'error');
+  const handlePinRow = async (row: Row) => {
+    if (row.guest) {
+      updateLocalChat(row.id, { pinned: row.pinned ? 0 : 1 });
+      setLocalChats(readLocalChats());
+      addToast(row.pinned ? '已取消置顶' : '已置顶', 'success');
+      return;
     }
-  };
-
-  const handleTogglePin = async (chat: AiChat) => {
+    const chat = chats.find((c) => c.id === Number(row.id));
+    if (!chat) return;
     const next = !chat.pinned;
     try {
       await aiApi.pinChat(chat.id, next);
@@ -135,7 +123,15 @@ export function AiPanelPage({ }: AiPanelPageProps) {
     }
   };
 
-  const handleToggleArchive = async (chat: AiChat) => {
+  const handleArchiveRow = async (row: Row) => {
+    if (row.guest) {
+      updateLocalChat(row.id, { status: row.archived ? 0 : 1 });
+      setLocalChats(readLocalChats());
+      addToast(row.archived ? '已恢复' : '已归档', 'success');
+      return;
+    }
+    const chat = chats.find((c) => c.id === Number(row.id));
+    if (!chat) return;
     const archived = isArchived(chat);
     try {
       await aiApi.setChatStatus(chat.id, archived ? 'active' : 'archived');
@@ -146,611 +142,226 @@ export function AiPanelPage({ }: AiPanelPageProps) {
     }
   };
 
-  const handleDuplicate = async (chat: AiChat) => {
+  const handleRenameRow = async (row: Row, title: string) => {
+    if (!title.trim()) return;
+    if (row.guest) {
+      renameLocalChat(row.id, title.trim());
+      setLocalChats(readLocalChats());
+      return;
+    }
     try {
-      const result = await aiApi.duplicateChat(chat.id);
-      addToast('会话已复制', 'success');
-      await loadChats();
-      setActiveChatId(result.id);
-      setMobileMenuOpen(false);
+      await aiApi.renameChat(Number(row.id), title.trim());
+      setChats((prev) => prev.map((c) => (c.id === Number(row.id) ? { ...c, title: title.trim() } : c)));
+      addToast('已重命名', 'success');
     } catch (err) {
-      addToast(err instanceof Error ? err.message : '复制失败', 'error');
+      addToast(err instanceof Error ? err.message : '重命名失败', 'error');
     }
   };
 
-  const handleClear = async (chat: AiChat) => {
-    if (!window.confirm(`确定清空「${chat.title || '未命名对话'}」的全部消息？清空后不可恢复。`)) return;
-    try {
-      await aiApi.clearChat(chat.id);
-      addToast('会话已清空', 'success');
-      if (activeChatId === chat.id) setClearNonce((n) => n + 1);
-      loadChats();
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : '清空失败', 'error');
-    }
+  // 新建对话：进入草稿视图（chatId=0 / 游客 '0'），首条消息落库后由 onChatCreated 归位
+  const handleNewChat = () => {
+    if (isGuest) { setGuestActiveId('0'); setActiveChatId(null); }
+    else { setActiveChatId(null); setGuestActiveId(null); }
+    setSearchQuery('');
+    setMoreOpen(false);
   };
 
-  const activeChats = chats.filter((c) => !isArchived(c));
-  const archivedChats = chats.filter((c) => isArchived(c));
+  // ── 侧栏功能菜单（截图 1 下半）──
+  const cycleTheme = () => {
+    const order = ['light', 'dark', 'high1', 'high2'] as const;
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    setTheme(next);
+    const label = { light: '浅色', dark: '深色', high1: '高对比黑白', high2: '高对比暗黑' }[next];
+    addToast(`外观模式：${label}（默认跟随系统）`, 'info');
+  };
 
-  const filteredChats = activeChats.filter((chat) => {
-    const matchesSearch = chat.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesFilter = filter === 'all' ||
-      (filter === 'pinned' && chat.pinned);
-    return matchesSearch && matchesFilter;
-  });
+  const sidebarActions: SidebarActions = {
+    onNew: handleNewChat,
+    onSelect: (id) => {
+      if (isGuest) { setGuestActiveId(id); setActiveChatId(null); }
+      else { setActiveChatId(Number(id)); setGuestActiveId(null); }
+    },
+    onPin: handlePinRow,
+    onArchive: handleArchiveRow,
+    onRename: handleRenameRow,
+    onDelete: handleDeleteRow,
+    onDashboard: () => setModal('dashboard'),
+    onTheme: cycleTheme,
+    onLogin: () => { if (isGuest) navigate('/login'); },
+    onBackup: () => { backupLocalTxt(); addToast('已导出 TXT（含本地游客会话；登录后云会话见仪表盘）', 'success'); },
+    onNotice: () => setModal('notice'),
+    onHelp: () => setModal('help'),
+    onDiag: () => setModal('diag'),
+    onChangelog: () => addToast(`${pkg.version} 更新日志由后台管理维护，前台暂未开放`, 'info'),
+    onEn: () => addToast('英文界面暂未上线', 'info'),
+  };
 
-  // 已归档分组（默认折叠，前端按 status 分组渲染）
-  const filteredArchived = showArchived
-    ? archivedChats.filter((chat) =>
-        chat.title.toLowerCase().includes(searchQuery.toLowerCase()))
-    : [];
+  // 顶栏标题行（截图 4：Bot 名 + 新对话/当前会话标题）
+  const activeTitle = isGuest
+    ? (guestActiveId ? (localChats.find((c) => c.id === guestActiveId)?.title ?? '新对话') : '新对话')
+    : (activeChatId ? (chats.find((c) => c.id === activeChatId)?.title ?? '新对话') : '新对话');
 
   return (
     <div className="h-screen flex flex-row overflow-hidden" style={{ background: 'var(--color-bg-page)' }}>
-      {/* 侧边栏遮罩 */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 md:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* 左侧边栏 - 移动端 fixed 浮层，桌面端静态侧栏占位 */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 flex flex-col transition-transform duration-200 ease-out md:static md:translate-x-0 md:shrink-0 md:border-r ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-        style={{
-          background: 'var(--color-card)',
-          borderColor: 'var(--color-divider)',
-        }}
-      >
-        {/* 侧边栏头部 */}
-        <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--color-divider)' }}>
-          <div className="flex items-center gap-2">
-            <div 
-              className="w-8 h-8 rounded-sm flex items-center justify-center"
-              style={{ background: 'var(--color-primary)' }}
-            >
-              <Bot size={18} color="#fff" />
-            </div>
-            <div>
-              <div className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>弧光 AI</div>
-              <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>智能对话</div>
-            </div>
-          </div>
-          <button 
-            className="md:hidden p-1" 
-            onClick={() => setMobileMenuOpen(false)}
-            style={{ color: 'var(--color-text-muted)' }}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* 新建对话按钮 */}
-        <div className="px-3 py-3 border-b" style={{ borderColor: 'var(--color-divider)' }}>
-          <button 
-            className="w-full flex items-center justify-center gap-2 py-2 px-4 text-sm font-medium transition-all duration-150 hover:opacity-90 active:scale-95"
-            style={{ 
-              background: 'var(--color-primary)', 
-              color: '#fff',
-              borderRadius: 'var(--radius-sm, 3px)'
-            }}
-            onClick={() => handleCreateChat('fast')}
-          >
-            <Plus size={16} />
-            <span>新建对话</span>
-          </button>
-        </div>
-
-        {/* 搜索和筛选 */}
-        <div className="px-3 py-2 border-b" style={{ borderColor: 'var(--color-divider)' }}>
-          <div className="relative mb-2">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-text-muted)' }} />
-            <input
-              type="search"
-              placeholder="搜索会话..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-sm"
-              style={{ 
-                background: 'var(--color-card-alt)', 
-                border: '1px solid var(--color-border)', 
-                color: 'var(--color-text)',
-                borderRadius: 'var(--radius-sm, 3px)'
-              }}
-            />
-          </div>
-          <div className="flex gap-1 text-xs">
-            {(['all', 'pinned'] as SidebarFilter[]).map((f) => (
-              <button
-                key={f}
-                className={`flex-1 py-1 px-2 rounded transition-all duration-150 ${
-                  filter === f ? 'font-medium' : 'opacity-60 hover:opacity-100'
-                }`}
-                style={filter === f ? {
-                  background: 'var(--color-primary-light)',
-                  color: 'var(--color-primary)'
-                } : {
-                  background: 'transparent',
-                  color: 'var(--color-text-muted)'
-                }}
-                onClick={() => setFilter(f)}
-              >
-                {f === 'all' ? '全部' : '置顶'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 会话列表 */}
-        <div className="flex-1 overflow-y-auto py-1">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3">
-              <div 
-                className="w-6 h-6 border-2 animate-spin rounded-full"
-                style={{ borderColor: 'var(--color-border)', borderTopColor: 'var(--color-primary)' }}
-              />
-              <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>加载中...</span>
-            </div>
-          ) : filteredChats.length === 0 && archivedChats.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3 px-4 text-center">
-              <div 
-                className="w-12 h-12 rounded-sm flex items-center justify-center"
-                style={{ background: 'var(--color-primary-light)' }}
-              >
-                <MessageSquare size={22} style={{ color: 'var(--color-primary)' }} />
-              </div>
-              <div>
-                <div className="text-sm font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>
-                  {searchQuery ? '未找到会话' : '暂无对话'}
-                </div>
-                <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  {searchQuery ? '尝试其他搜索词' : '开始与 AI 对话吧'}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {filteredChats.length === 0 && (
-                <div className="flex items-center gap-2 px-3 py-3 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  <MessageSquare size={14} />
-                  <span>当前筛选下没有进行中的会话</span>
-                </div>
-              )}
-              {filteredChats.map((chat) => (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  active={activeChatId === chat.id}
-                  editing={editingTitle === chat.id}
-                  newTitle={newTitle}
-                  openMenu={openMenuId === chat.id}
-                  onOpenMenu={() => setOpenMenuId(openMenuId === chat.id ? null : chat.id)}
-                  onCloseMenu={() => setOpenMenuId(null)}
-                  onNewTitleChange={setNewTitle}
-                  onSelect={() => {
-                    setActiveChatId(chat.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  onStartEdit={() => {
-                    setEditingTitle(chat.id);
-                    setNewTitle(chat.title);
-                    setOpenMenuId(null);
-                  }}
-                  onCancelEdit={() => setEditingTitle(null)}
-                  onRename={(t) => {
-                    handleRename(chat.id, t);
-                    setOpenMenuId(null);
-                  }}
-                  onPin={() => handleTogglePin(chat)}
-                  onArchive={() => handleToggleArchive(chat)}
-                  onDuplicate={() => handleDuplicate(chat)}
-                  onClear={() => handleClear(chat)}
-                  onDelete={() => {
-                    handleDelete(chat.id);
-                    setOpenMenuId(null);
-                  }}
-                />
-              ))}
-              {/* 已归档折叠开关（include_archived=1 拉全量，前端按 status 分组） */}
-              {archivedChats.length > 0 && (
-                <button
-                  className="w-full flex items-center gap-2 px-3 py-2.5 text-xs transition-colors hover:bg-[var(--color-hover-bg)]"
-                  style={{ color: 'var(--color-text-muted)' }}
-                  onClick={() => setShowArchived((v) => !v)}
-                >
-                  <ChevronDown size={12} className={`transition-transform duration-200 ${showArchived ? 'rotate-180' : ''}`} />
-                  <Archive size={12} />
-                  <span>显示已归档（{archivedChats.length}）</span>
-                </button>
-              )}
-              {showArchived && filteredArchived.length > 0 && (
-                <div
-                  className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs"
-                  style={{ color: 'var(--color-text-muted)' }}
-                >
-                  <Archive size={11} />
-                  <span>已归档</span>
-                </div>
-              )}
-              {showArchived && filteredArchived.map((chat) => (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  active={activeChatId === chat.id}
-                  editing={editingTitle === chat.id}
-                  newTitle={newTitle}
-                  openMenu={openMenuId === chat.id}
-                  onOpenMenu={() => setOpenMenuId(openMenuId === chat.id ? null : chat.id)}
-                  onCloseMenu={() => setOpenMenuId(null)}
-                  onNewTitleChange={setNewTitle}
-                  onSelect={() => {
-                    setActiveChatId(chat.id);
-                    setMobileMenuOpen(false);
-                  }}
-                  onStartEdit={() => {
-                    setEditingTitle(chat.id);
-                    setNewTitle(chat.title);
-                    setOpenMenuId(null);
-                  }}
-                  onCancelEdit={() => setEditingTitle(null)}
-                  onRename={(t) => {
-                    handleRename(chat.id, t);
-                    setOpenMenuId(null);
-                  }}
-                  onPin={() => handleTogglePin(chat)}
-                  onArchive={() => handleToggleArchive(chat)}
-                  onDuplicate={() => handleDuplicate(chat)}
-                  onClear={() => handleClear(chat)}
-                  onDelete={() => {
-                    handleDelete(chat.id);
-                    setOpenMenuId(null);
-                  }}
-                />
-              ))}
-            </>
-          )}
-        </div>
-
-        {/* 侧边栏底部 */}
-        <div className="px-3 py-3 border-t" style={{ borderColor: 'var(--color-divider)' }}>
-          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            {config?.has_api_key ? (
-              <CheckCircle size={12} style={{ color: 'var(--color-success)' }} />
-            ) : (
-              <AlertCircle size={12} style={{ color: 'var(--color-warning)' }} />
-            )}
-            <span>{config?.model_name || 'AI 配置'}</span>
-          </div>
-        </div>
-      </aside>
+      {/* 左侧边栏：对话历史 + 功能菜单（截图 1）；桌面 ☰ 收起 / 移动端抽屉 */}
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => { if (window.innerWidth < 768) setSidebarOpen(false); }}
+        isGuest={isGuest}
+        chats={chats}
+        localChats={localChats}
+        loading={loading}
+        activeId={isGuest ? (guestActiveId ?? null) : (activeChatId != null ? String(activeChatId) : null)}
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        actions={sidebarActions}
+        menuOpen={menuOpen}
+        onToggleMenu={() => setMenuOpen(!menuOpen)}
+        version={String(pkg.version)}
+      />
 
       {/* 主内容区 */}
       <main className="flex-1 flex flex-col overflow-hidden">
-        {/* 顶部导航栏 */}
-        <header 
-          className="flex items-center gap-3 px-4 py-2.5 border-b flex-shrink-0"
+        {/* 顶栏（截图 4/5）：☰ + Bot 名/标题 + ⋯ + ➕ */}
+        <header
+          className="relative flex items-center gap-2 px-3 py-2.5 border-b flex-shrink-0"
           style={{ borderColor: 'var(--color-divider)', background: 'var(--color-card)' }}
         >
           <button
-            className="md:hidden p-1.5"
-            onClick={() => setMobileMenuOpen(true)}
+            className="p-2 hover:bg-[var(--color-hover-bg)] transition-colors"
             style={{ color: 'var(--color-text-muted)' }}
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            title="对话历史"
           >
             <Menu size={18} />
           </button>
-          
+
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div 
-              className="w-7 h-7 rounded-sm flex items-center justify-center flex-shrink-0"
+            <div
+              className="w-8 h-8 rounded-sm flex items-center justify-center flex-shrink-0 overflow-hidden"
               style={{ background: 'var(--color-primary)' }}
             >
-              <Bot size={15} color="#fff" />
+              <img src="/logo.png" alt="弧光" className="w-6 h-6 object-contain" />
             </div>
             <div className="min-w-0">
               <div className="font-semibold text-sm truncate" style={{ color: 'var(--color-text)' }}>
-                弧光 AI 广场
+                弧光 AI
               </div>
-              <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                {activeChatId ? '对话中' : '准备就绪'}
-              </div>
+              <div className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>{activeTitle}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="relative flex items-center gap-1">
             <button
-              className="inline-flex items-center gap-1 p-2 hover:bg-[var(--color-hover-bg)] transition-colors rounded-sm text-xs"
+              className="p-2 hover:bg-[var(--color-hover-bg)] transition-colors"
               style={{ color: 'var(--color-text-muted)' }}
-              onClick={() => navigate('/chat')}
-              title="返回主站"
+              onClick={() => setMoreOpen(!moreOpen)}
+              title="更多"
             >
-              <ArrowLeft size={14} />
-              <span className="hidden sm:inline">返回主站</span>
+              <MoreVertical size={18} />
             </button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
+                <div
+                  className="absolute right-0 top-full mt-1 z-50 min-w-[160px] flex flex-col"
+                  style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', boxShadow: 'var(--shadow-md)' }}
+                >
+                  <button
+                    className="flex items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--color-hover-bg)] transition-colors"
+                    style={{ color: 'var(--color-text)' }}
+                    onClick={() => { setMoreOpen(false); navigate('/chat'); }}
+                  >
+                    返回主站
+                  </button>
+                  {isGuest ? (
+                    <button
+                      className="flex items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--color-hover-bg)] transition-colors"
+                      style={{ color: 'var(--color-text)' }}
+                      onClick={() => { setMoreOpen(false); navigate('/login'); }}
+                    >
+                      登录/注册
+                    </button>
+                  ) : (
+                    <button
+                      className="flex items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--color-hover-bg)] transition-colors"
+                      style={{ color: 'var(--color-text)' }}
+                      onClick={() => { clearToken(); setMoreOpen(false); navigate('/'); }}
+                    >
+                      退出登录
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
             <button
-              className="p-2 hover:bg-[var(--color-hover-bg)] transition-colors rounded"
+              className="p-2 hover:bg-[var(--color-hover-bg)] transition-colors"
               style={{ color: 'var(--color-text-muted)' }}
-              title="设置"
-            >
-              <Settings size={16} />
-            </button>
-            <button 
-              className="p-2 hover:bg-[var(--color-primary-light)] hover:text-[var(--color-primary)] transition-colors rounded"
-              style={{ color: 'var(--color-text-muted)' }}
-              onClick={() => handleCreateChat('fast')}
+              onClick={handleNewChat}
               title="新建对话"
             >
-              <Plus size={16} />
+              <Plus size={18} />
             </button>
           </div>
         </header>
 
-        {/* 内容区域 */}
-        <div className="flex-1 overflow-hidden flex flex-col">
-          {/* 配额 / 用量一行小字 */}
-          {dashboard && (
-            <div
-              className="px-4 py-1.5 flex-shrink-0 border-b"
-              style={{ background: 'var(--color-card-alt)', borderColor: 'var(--color-divider)', color: 'var(--color-text-muted)' }}
-            >
-              <span className="text-xs">
-                今日 {dashboard.today_calls}
-                {dashboard.daily_limit ? `/${dashboard.daily_limit}` : ''} 次 · 累计 {dashboard.total_calls} · 估算 {dashboard.tokens_est} tokens
-              </span>
-              {dashboard.remaining === 0 && (
-                <span className="ml-2 text-xs font-medium" style={{ color: 'var(--color-error)' }}>今日额度已用完</span>
-              )}
-            </div>
-          )}
-          <div className="flex-1 overflow-hidden">
-            {activeChatId ? (
-              <AiChatView
-                key={`chat-${activeChatId}`}
-                chatId={activeChatId}
-                dashboard={dashboard}
-                clearNonce={clearNonce}
-                onRefresh={() => loadChats()}
-                onRefreshDashboard={loadDashboard}
-                onUpdateTitle={updateChatTitle}
-                onLogout={() => navigate('/login')}
-              />
-            ) : draftMode ? (
-              <AiChatView
-                key="draft"
-                chatId={0}
-                draftMode={draftMode}
-                dashboard={dashboard}
-                clearNonce={clearNonce}
-                onRefresh={() => loadChats()}
-                onRefreshDashboard={loadDashboard}
-                onUpdateTitle={updateChatTitle}
-                onChatCreated={(id) => {
-                  setDraftMode(null);
-                  setActiveChatId(id);
-                  loadChats();
-                }}
-                onLogout={() => navigate('/login')}
-              />
-            ) : (
-              <EmptyState onCreateChat={handleCreateChat} />
-            )}
-          </div>
-        </div>
-      </main>
-    </div>
-  );
-}
-
-// 会话列表行（置顶徽标 + 更多菜单：置顶/归档/复制/清空/重命名/删除）
-function ChatRow({
-  chat, active, editing, newTitle, openMenu,
-  onOpenMenu, onCloseMenu, onNewTitleChange, onSelect,
-  onStartEdit, onCancelEdit, onRename, onPin, onArchive, onDuplicate, onClear, onDelete,
-}: {
-  chat: AiChat;
-  active: boolean;
-  editing: boolean;
-  newTitle: string;
-  openMenu: boolean;
-  onOpenMenu: () => void;
-  onCloseMenu: () => void;
-  onNewTitleChange: (v: string) => void;
-  onSelect: () => void;
-  onStartEdit: () => void;
-  onCancelEdit: () => void;
-  onRename: (title: string) => void;
-  onPin: () => void;
-  onArchive: () => void;
-  onDuplicate: () => void;
-  onClear: () => void;
-  onDelete: () => void;
-}) {
-  const isArchived = chat.status === 1 || chat.status === 'archived';
-  const menuItems: { key: string; icon: typeof Pin; label: string; action: () => void; danger?: boolean }[] = [
-    { key: 'pin', icon: chat.pinned ? PinOff : Pin, label: chat.pinned ? '取消置顶' : '置顶', action: onPin },
-    { key: 'archive', icon: isArchived ? ArchiveRestore : Archive, label: isArchived ? '恢复' : '归档', action: onArchive },
-    { key: 'copy', icon: Copy, label: '复制会话', action: onDuplicate },
-    { key: 'clear', icon: Eraser, label: '清空消息', action: onClear },
-    { key: 'rename', icon: Pencil, label: '重命名', action: onStartEdit },
-    { key: 'delete', icon: Trash2, label: '删除', action: onDelete, danger: true },
-  ];
-  return (
-    <div
-      className="px-3 py-2.5 cursor-pointer transition-all duration-150 group relative"
-      style={active ? {
-        background: 'var(--color-primary-light)',
-        borderLeft: '3px solid var(--color-primary)',
-      } : undefined}
-      onClick={onSelect}
-    >
-      <div className="flex items-start gap-2">
-        <Sparkles
-          size={14}
-          style={{
-            color: 'var(--color-primary)',
-            marginTop: 2,
-            flexShrink: 0,
-            opacity: active ? 1 : 0.7
-          }}
-        />
-        <div className="flex-1 min-w-0">
-          {editing ? (
-            <input
-              type="text"
-              value={newTitle}
-              onChange={(e) => { onNewTitleChange(e.target.value); }}
-              onBlur={() => onRename(newTitle)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') onRename(newTitle);
-                if (e.key === 'Escape') onCancelEdit();
+        {/* 内容区域：双轨视图 */}
+        <div className="flex-1 overflow-hidden">
+          {isGuest ? (
+            <GuestChatView
+              key={`guest-${guestActiveId ?? '0'}`}
+              chatId={guestActiveId ?? '0'}
+              onChatCreated={(id) => {
+                setGuestActiveId(id);
+                setLocalChats(readLocalChats());
               }}
-              className="text-sm w-full p-0.5 px-1"
-              style={{
-                background: 'var(--color-card)',
-                border: '1px solid var(--color-primary)',
-                color: 'var(--color-text)',
-                fontSize: '13px',
-                borderRadius: 'var(--radius-sm, 3px)'
-              }}
-              autoFocus
+            />
+          ) : activeChatId ? (
+            <AiChatView
+              key={`chat-${activeChatId}`}
+              chatId={activeChatId}
+              dashboard={dashboard}
+              clearNonce={clearNonce}
+              onRefresh={() => loadChats()}
+              onRefreshDashboard={loadDashboard}
+              onUpdateTitle={updateChatTitle}
+              onLogout={() => navigate('/login')}
             />
           ) : (
-            <div className="flex items-center gap-1.5">
-              <span
-                className="text-sm truncate font-medium"
-                style={{ color: 'var(--color-text)' }}
-              >
-                {chat.title || '未命名对话'}
-              </span>
-              {chat.pinned ? (
-                !isArchived && <Pin size={11} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
-              ) : null}
-              {isArchived && (
-                <span
-                  className="text-[10px] px-1.5 py-0.5 flex-shrink-0"
-                  style={{
-                    background: 'var(--color-card-alt)',
-                    border: '1px solid var(--color-border-light)',
-                    color: 'var(--color-text-muted)',
-                    borderRadius: 'var(--radius-sm, 3px)'
-                  }}
-                >
-                  已归档
-                </span>
-              )}
-            </div>
+            <AiChatView
+              key="draft"
+              chatId={0}
+              dashboard={dashboard}
+              clearNonce={clearNonce}
+              onRefresh={() => loadChats()}
+              onRefreshDashboard={loadDashboard}
+              onUpdateTitle={updateChatTitle}
+              onChatCreated={(id) => {
+                setActiveChatId(id);
+                loadChats();
+              }}
+              onLogout={() => navigate('/login')}
+            />
           )}
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              {chat.message_count} 条消息
-            </span>
-            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>·</span>
-            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              {chat.mode === 'professional' ? '专业' : '快速'}
-            </span>
-          </div>
         </div>
-        <button
-          className="p-1.5 -m-1 hover:bg-[var(--color-hover-bg)] transition-colors"
-          style={{ color: 'var(--color-text-muted)' }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenMenu();
-          }}
-          title="会话操作"
-        >
-          <MoreVertical size={14} />
-        </button>
-      </div>
-      {openMenu && (
-        <>
-          <div
-            className="fixed inset-0 z-10"
-            onClick={(e) => { e.stopPropagation(); onCloseMenu(); }}
-          />
-          <div
-            className="absolute right-2 top-full z-20 py-1 w-40 shadow-lg"
-            style={{
-              background: 'var(--color-card)',
-              border: '1px solid var(--color-divider)',
-              borderRadius: 'var(--radius-sm, 3px)'
-            }}
-          >
-            {menuItems.map((item) => (
-              <button
-                key={item.key}
-                className={`w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors ${
-                  item.danger ? 'hover:bg-[var(--color-error-light)]' : 'hover:bg-[var(--color-hover-bg)]'
-                }`}
-                style={{
-                  color: item.danger ? 'var(--color-error)' : 'var(--color-text)'
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  item.action();
-                  onCloseMenu();
-                }}
-              >
-                <item.icon size={13} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+      </main>
 
-// 空状态页面
-function EmptyState({ onCreateChat }: { onCreateChat: (mode: 'fast' | 'professional') => void }) {
-  return (
-    <div className="h-full flex flex-col items-center justify-center p-6">
-      <div className="text-center max-w-md">
-        <div 
-          className="w-20 h-20 mx-auto mb-6 rounded-sm flex items-center justify-center"
-          style={{ background: 'var(--color-primary-light)' }}
-        >
-          <Bot size={36} style={{ color: 'var(--color-primary)' }} />
-        </div>
-        <h1 className="text-2xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>
-          弧光 AI 广场
-        </h1>
-        <p className="text-sm mb-8" style={{ color: 'var(--color-text-light)' }}>
-          与弧光 AI 对话，探索无限可能。支持快速和专业两种回答模式。
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-          <button
-            className="p-4 flex flex-col items-start text-left transition-all duration-200 hover:scale-105 active:scale-95 whitespace-normal"
-            style={{
-              background: 'var(--color-card)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-sm, 3px)'
-            }}
-            onClick={() => onCreateChat('fast')}
-          >
-            <Zap size={20} style={{ color: 'var(--color-warning)', marginBottom: 8 }} />
-            <div className="text-sm font-medium mb-1" style={{ color: 'var(--color-text)' }}>快速模式</div>
-            <div className="text-xs whitespace-normal" style={{ color: 'var(--color-text-muted)' }}>直接给出结论和可执行答案</div>
-          </button>
-          <button
-            className="p-4 flex flex-col items-start text-left transition-all duration-200 hover:scale-105 active:scale-95 whitespace-normal"
-            style={{
-              background: 'var(--color-card)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-sm, 3px)'
-            }}
-            onClick={() => onCreateChat('professional')}
-          >
-            <Sparkles size={20} style={{ color: 'var(--color-primary)', marginBottom: 8 }} />
-            <div className="text-sm font-medium mb-1" style={{ color: 'var(--color-text)' }}>专业模式</div>
-            <div className="text-xs whitespace-normal" style={{ color: 'var(--color-text-muted)' }}>结构化分析，补充风险和验证方案</div>
-          </button>
-        </div>
-      </div>
+      {/* 弹窗组（截图 2/3 仪表盘 + 帮助/诊断/公告） */}
+      {modal === 'dashboard' && (
+        <DashboardModal
+          onClose={() => setModal(null)}
+          isGuest={isGuest}
+          dashboard={isGuest ? null : dashboard}
+          onOpenChat={(id) => {
+            setModal(null);
+            setActiveChatId(id);
+            setGuestActiveId(null);
+          }}
+        />
+      )}
+      {modal === 'help' && <HelpModal onClose={() => setModal(null)} />}
+      {modal === 'diag' && <DiagModal onClose={() => setModal(null)} isGuest={isGuest} />}
+      {modal === 'notice' && <NoticeModal onClose={() => setModal(null)} />}
     </div>
   );
 }
@@ -759,10 +370,9 @@ function EmptyState({ onCreateChat }: { onCreateChat: (mode: 'fast' | 'professio
 // chatId=0 表示草稿会话（新建对话尚未发送首条消息）：
 // 首条消息以 conv_id=0 走流式建会话，start 事件的 conv_id 即新会话 id（onChatCreated 回报父级）。
 function AiChatView({
-  chatId, draftMode, dashboard, clearNonce, onRefresh, onRefreshDashboard, onUpdateTitle, onChatCreated, onLogout,
+  chatId, dashboard, clearNonce, onRefresh, onRefreshDashboard, onUpdateTitle, onChatCreated, onLogout,
 }: {
   chatId: number;
-  draftMode?: 'fast' | 'professional';
   dashboard: AiDashboard | null;
   clearNonce: number;
   onRefresh: () => void;
@@ -776,13 +386,9 @@ function AiChatView({
   const [messages, setMessages] = useState<AiMsg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [chatInfo, setChatInfo] = useState<{ title: string; mode: string; deep_thinking: number } | null>(null);
-  const [mode, setMode] = useState<'fast' | 'professional'>(draftMode || 'fast');
+  const [mode, setMode] = useState<'fast' | 'professional' | 'optimize'>('fast');
   const [deepThinking, setDeepThinking] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
-  const [showResponseControls, setShowResponseControls] = useState(true);
-  const [showPromptMenu, setShowPromptMenu] = useState(false);
-  const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 进行中的流式读取器（卸载/切换会话时中止）
@@ -790,13 +396,6 @@ function AiChatView({
   const loadChatSeqRef = useRef(0);
   const sendCountRef = useRef(0);
   const [sendError, setSendError] = useState<string | null>(null);
-
-  // 快捷提问 chips：从 config.quick_prompts 读取（≤6 条，超出横向滚动）
-  useEffect(() => {
-    aiApi.config().then((cfg) => {
-      setQuickPrompts((cfg.quick_prompts || []).filter((s) => s.trim()).slice(0, 6));
-    }).catch(() => {});
-  }, []);
 
   // 侧边栏「清空消息」后重载本会话
   const clearNonceRef = useRef(clearNonce);
@@ -817,9 +416,12 @@ function AiChatView({
       const data = await aiApi.getChat(chatId);
       if (seq !== loadChatSeqRef.current) return;
       setSendError(null);
-      setChatInfo(data);
       setMessages(data.messages || []);
-      if (data.mode) setMode(data.mode as 'fast' | 'professional');
+      if (data.mode) {
+        setMode((['fast', 'professional', 'optimize'] as string[]).includes(data.mode)
+          ? (data.mode as 'fast' | 'professional' | 'optimize')
+          : 'fast');
+      }
       if (data.deep_thinking) setDeepThinking(!!data.deep_thinking);
     } catch {
       if (seq !== loadChatSeqRef.current) return;
@@ -856,7 +458,6 @@ function AiChatView({
       const result = await aiApi.generateTitle(chatId);
       if (result && result.title) {
         onUpdateTitle(chatId, result.title);
-        setChatInfo((prev) => (prev ? { ...prev, title: result.title as string } : prev));
       }
     } catch {
       // 静默失败（已锁定 / 消息不足 / 上游不可用）
@@ -938,6 +539,8 @@ function AiChatView({
 
   const handleSend = async () => {
     if (!input.trim() || sending || quotaExhausted) return;
+    // 自定义提示词（模式条 ▾ 输入项）：一次性前缀到发送内容（用户气泡仍显示原文）
+    const cp = getCustomPrompt();
     const userMsg: AiMsg = {
       id: Date.now(),
       role: 'user',
@@ -955,7 +558,8 @@ function AiChatView({
     let newConvId: number | null = null; // 草稿会话：start 事件回报的新会话 id
     try {
       await runStream({
-        messages: allMessages,
+        // 自定义提示词仅作用于本次发送（后端落库 user 行含前缀；本地气泡显示原文）
+        messages: cp ? [...allMessages.slice(0, -1), { ...userMsg, content: `${cp}\n\n${userMsg.content}` }] : allMessages,
         // 草稿（chatId=0）以 conv_id=0 发送，后端流式建会话并落库 user 消息
         onContent: (c) => setStreamingContent(c),
         onStartConv: (id) => { newConvId = id; },
@@ -1022,6 +626,7 @@ function AiChatView({
       addToast(err instanceof Error ? err.message : '发送失败', 'error');
     } finally {
       setSending(false);
+      if (cp) setCustomPrompt(''); // 自定义提示词为一次性前缀，发送后清除
     }
   };
 
@@ -1160,167 +765,14 @@ function AiChatView({
   const handleQuickPrompt = (prompt: string) => {
     if (quotaExhausted) return;
     setInput(prompt);
-    setShowPromptMenu(false);
     textareaRef.current?.focus();
   };
 
+  // 模式条当前高亮预设（截图 4：快迭/专业/深度思考/优化）
+  const activeKey = presetOf(mode, deepThinking);
+
   return (
     <div className="h-full flex flex-col">
-      {/* 聊天头部 */}
-      <div 
-        className="flex items-center justify-between px-4 py-2.5 border-b flex-shrink-0"
-        style={{ borderColor: 'var(--color-divider)', background: 'var(--color-card)' }}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Bot size={16} style={{ color: 'var(--color-primary)' }} />
-          <span className="font-medium text-sm truncate" style={{ color: 'var(--color-text)' }}>
-            {chatInfo?.title || '弧光 AI'}
-          </span>
-          <span 
-            className="text-xs px-2 py-0.5 flex-shrink-0"
-            style={{ 
-              background: mode === 'professional' ? 'var(--color-primary-light)' : 'var(--color-warning-light)',
-              color: mode === 'professional' ? 'var(--color-primary)' : 'var(--color-warning)'
-            }}
-          >
-            {mode === 'professional' ? '专业' : '快速'}
-          </span>
-          {deepThinking && (
-            <span className="text-xs flex items-center gap-1" style={{ color: 'var(--color-text-muted)' }}>
-              <Brain size={10} />
-              深度思考
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          <button 
-            className="p-1.5 hover:bg-[var(--color-hover-bg)] transition-colors rounded"
-            style={{ color: 'var(--color-text-muted)' }}
-            title="复制对话"
-          >
-            <Copy size={14} />
-          </button>
-          <button 
-            className="p-1.5 hover:bg-[var(--color-hover-bg)] transition-colors rounded"
-            style={{ color: 'var(--color-text-muted)' }}
-            title="分享"
-          >
-            <Share2 size={14} />
-          </button>
-        </div>
-      </div>
-
-      {/* 响应控制栏 */}
-      <div 
-        className="flex items-center gap-2 px-4 py-2 border-b flex-shrink-0 transition-all duration-200"
-        style={{ 
-          borderColor: 'var(--color-divider)', 
-          background: 'var(--color-card-alt)',
-          display: showResponseControls ? 'flex' : 'none'
-        }}
-      >
-        {/* 模式选择 */}
-        <div className="flex items-center gap-1 p-0.5 rounded" style={{ background: 'var(--color-card)' }}>
-          <button
-            className={`px-3 py-1 text-xs font-medium rounded transition-all duration-150 ${
-              mode === 'fast' ? 'active' : ''
-            }`}
-            style={mode === 'fast' ? {
-              background: 'var(--color-primary)',
-              color: '#fff'
-            } : {
-              background: 'transparent',
-              color: 'var(--color-text-muted)'
-            }}
-            onClick={() => setMode('fast')}
-          >
-            <Zap size={12} className="inline mr-1" />
-            快速
-          </button>
-          <button
-            className={`px-3 py-1 text-xs font-medium rounded transition-all duration-150 ${
-              mode === 'professional' ? 'active' : ''
-            }`}
-            style={mode === 'professional' ? {
-              background: 'var(--color-primary)',
-              color: '#fff'
-            } : {
-              background: 'transparent',
-              color: 'var(--color-text-muted)'
-            }}
-            onClick={() => setMode('professional')}
-          >
-            <Sparkles size={12} className="inline mr-1" />
-            专业
-          </button>
-        </div>
-
-        {/* 深度思考开关 */}
-        <button
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded transition-all duration-150 ${
-            deepThinking ? 'active' : ''
-          }`}
-          style={deepThinking ? {
-            background: 'var(--color-primary-light)',
-            color: 'var(--color-primary)',
-            border: '1px solid var(--color-primary)'
-          } : {
-            background: 'var(--color-card)',
-            color: 'var(--color-text-muted)',
-            border: '1px solid var(--color-border)'
-          }}
-          onClick={() => setDeepThinking(!deepThinking)}
-        >
-          <Brain size={12} />
-          深度思考
-        </button>
-
-        {/* 快捷提示 */}
-        <div className="relative">
-          <button
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded transition-all duration-150 hover:bg-[var(--color-hover-bg)]"
-            style={{ background: 'var(--color-card)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}
-            onClick={() => setShowPromptMenu(!showPromptMenu)}
-          >
-            <Sparkles size={12} />
-            优化
-            <ChevronDown size={10} className={`transition-transform duration-200 ${showPromptMenu ? 'rotate-180' : ''}`} />
-          </button>
-          {showPromptMenu && (
-            <div 
-              className="absolute top-full left-0 mt-1 py-1 w-48 z-10 shadow-lg"
-              style={{ 
-                background: 'var(--color-card)', 
-                border: '1px solid var(--color-divider)',
-                borderRadius: 'var(--radius-sm, 3px)'
-              }}
-            >
-              {QUICK_PROMPTS.map((qp, idx) => (
-                <button
-                  key={idx}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-[var(--color-hover-bg)] transition-colors"
-                  style={{ color: 'var(--color-text)' }}
-                  onClick={() => handleQuickPrompt(qp.prompt)}
-                >
-                  {qp.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="flex-1" />
-
-        <button
-          className="p-1.5 hover:bg-[var(--color-hover-bg)] rounded transition-colors"
-          style={{ color: 'var(--color-text-muted)' }}
-          onClick={() => setShowResponseControls(false)}
-          title="收起设置"
-        >
-          <ChevronDown size={14} />
-        </button>
-      </div>
-
       {/* 消息列表 */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {sendError && (
@@ -1336,18 +788,19 @@ function AiChatView({
           </div>
         )}
         {messages.length === 0 && !streamingContent ? (
-          <div className="flex flex-col items-center justify-center h-full text-center">
-            <div 
-              className="w-16 h-16 rounded-sm flex items-center justify-center mb-4"
-              style={{ background: 'var(--color-primary-light)' }}
+          /* 欢迎页布局（截图 4）：中央 logo + 问候语 */
+          <div className="flex flex-col items-center justify-center h-full text-center px-4">
+            <div
+              className="w-16 h-16 rounded-sm flex items-center justify-center mb-4 overflow-hidden"
+              style={{ background: 'var(--color-card-alt)', border: '1px solid var(--color-divider)' }}
             >
-              <Bot size={28} style={{ color: 'var(--color-primary)' }} />
+              <img src="/logo.png" alt="弧光" className="w-12 h-12 object-contain" />
             </div>
-            <div className="text-sm font-medium mb-1" style={{ color: 'var(--color-text)' }}>
-              开始与 AI 对话
+            <div className="text-lg font-bold mb-1.5" style={{ color: 'var(--color-text)' }}>
+              您好呀～我是弧光 AI 助手
             </div>
-            <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              输入消息，获取智能回答
+            <div className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+              请问有什么可以帮您?
             </div>
           </div>
         ) : (
@@ -1477,8 +930,8 @@ function AiChatView({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 输入区域 */}
-      <div 
+      {/* 输入区域（截图 4 底部）：模式切换条悬浮居中 + 输入容器 + 圆形发送钮 */}
+      <div
         className="px-4 py-3 border-t flex-shrink-0"
         style={{ borderColor: 'var(--color-divider)', background: 'var(--color-card)' }}
       >
@@ -1491,64 +944,67 @@ function AiChatView({
             <span>今日额度已用完，输入已禁用</span>
           </div>
         )}
-        {quickPrompts.length > 0 && !quotaExhausted && (
-          <div className="max-w-4xl mx-auto mb-2 flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'thin' }}>
-            {quickPrompts.map((prompt, idx) => (
-              <button
-                key={idx}
-                className="flex-shrink-0 px-2.5 py-1.5 text-xs transition-all duration-150 hover:opacity-80 active:scale-95"
-                style={{
-                  background: 'var(--color-card-alt)',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text-secondary)',
-                  borderRadius: 'var(--radius-sm, 3px)'
+        <div className="relative max-w-4xl mx-auto">
+          {/* 模式切换条（⚡快迭 / 🏔专业 / 🧠深度思考 / ✨优化 + ▾） */}
+          <div className="flex justify-center mb-2">
+            <div className="relative">
+              <ModeBar
+                activeKey={activeKey}
+                onSelect={(p) => {
+                  setMode(p.mode);
+                  setDeepThinking(p.deepThinking);
                 }}
-                onClick={() => handleQuickPrompt(prompt)}
-              >
-                {prompt.length > 18 ? `${prompt.slice(0, 18)}…` : prompt}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2 max-w-4xl mx-auto">
-          <div className="flex-1 relative">
-            <textarea
-              ref={textareaRef}
-              className="w-full resize-none px-3 py-2.5 text-sm"
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={quotaExhausted ? '今日额度已用完' : '输入消息，Shift+Enter 换行...'}
-              disabled={sending || quotaExhausted}
-              style={{ 
-                background: 'var(--color-card-alt)', 
-                border: '1px solid var(--color-border)', 
-                color: 'var(--color-text)',
-                borderRadius: 'var(--radius-sm, 3px)',
-                maxHeight: '120px'
-              }}
-            />
-          </div>
-          <button
-            className="btn btn-primary self-end px-4 py-2.5 flex items-center gap-2"
-            onClick={handleSend}
-            disabled={sending || !input.trim() || quotaExhausted}
-            style={{ borderRadius: 'var(--radius-sm, 3px)' }}
-          >
-            {sending ? (
-              <div 
-                className="w-4 h-4 border-2 animate-spin rounded-full"
-                style={{ borderColor: 'currentColor', borderTopColor: 'transparent' }}
+                onQuickPrompt={handleQuickPrompt}
               />
-            ) : (
-              <Zap size={16} />
-            )}
-            <span>发送</span>
-          </button>
-        </div>
-        <div className="text-center mt-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          Enter 发送 · Shift + Enter 换行
+            </div>
+          </div>
+          {/* 输入容器：textarea + 容器内 hint + 圆形发送钮 */}
+          <div
+            className="relative flex items-end gap-2 p-2"
+            style={{
+              background: 'var(--color-card-alt)',
+              border: '1px solid var(--color-border)',
+              borderRadius: '3px',
+            }}
+          >
+            <div className="flex-1 min-w-0">
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                className="w-full resize-none px-1 py-1 text-sm"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={quotaExhausted ? '今日额度已用完' : '请输入问题...'}
+                disabled={sending || quotaExhausted}
+                style={{ background: 'transparent', color: 'var(--color-text)' }}
+              />
+              <div className="px-1 pb-0.5 text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+                Enter 发送 · Shift + Enter 换行
+              </div>
+            </div>
+            <button
+              className="w-9 h-9 flex items-center justify-center flex-shrink-0 transition-opacity"
+              style={{
+                background: !input.trim() || quotaExhausted ? 'var(--color-border)' : 'var(--color-primary)',
+                color: '#fff',
+                borderRadius: '50%',
+                opacity: sending ? 0.6 : 1,
+              }}
+              onClick={handleSend}
+              disabled={sending || !input.trim() || quotaExhausted}
+              title="发送"
+            >
+              {sending ? (
+                <div
+                  className="w-4 h-4 border-2 animate-spin rounded-full"
+                  style={{ borderColor: '#fff', borderTopColor: 'transparent' }}
+                />
+              ) : (
+                <Send size={16} />
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>
