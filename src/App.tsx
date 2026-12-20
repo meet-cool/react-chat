@@ -24,6 +24,8 @@ import { AdminNoticePage } from './pages/admin/AdminNoticePage';
 import { AdminPluginsPage } from './pages/admin/AdminPluginsPage';
 import { AdminPluginInstallPage } from './pages/admin/AdminPluginInstallPage';
 import { AdminArticlesPage } from './pages/admin/AdminArticlesPage';
+import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage';
 import { PortalPage } from './pages/PortalPage';
 import { ConfessionWall } from './pages/ConfessionWall';
 import { ConfessionPost } from './pages/ConfessionPost';
@@ -234,6 +236,8 @@ function AppContent({ user, setUser }: { user: UserInfo | null; setUser: (u: Use
             <Route path="plugins" element={<AdminPluginsPage />} />
             <Route path="plugins/install" element={<AdminPluginInstallPage />} />
             <Route path="articles" element={<AdminArticlesPage />} />
+            <Route path="reports" element={<AdminReportsPage />} />
+            <Route path="feedbacks" element={<AdminFeedbackPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

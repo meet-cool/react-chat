@@ -714,6 +714,54 @@ function adminDelete<T>(path: string): Promise<T> {
   });
 }
 
+// ===== 治理：举报审批 / Bug 反馈（AdminGovController，AdminAuth 保护） =====
+
+/** 举报列表行（type=message → 消息举报；type=confession → 表白墙举报） */
+export interface GovReportItem {
+  id: number;
+  reporter_id?: number;
+  reporter_username: string;
+  user_id?: number;
+  target_id?: number;
+  scope?: string;
+  confession_id?: number;
+  reason: string;
+  reason_short?: string;
+  status: number;
+  status_label: string;
+  handler_id?: number;
+  handler_username?: string;
+  handle_time_fmt?: string;
+  handle_note?: string;
+  /** message 类型：被举报消息内容摘要（已隐藏/已删除为占位文案） */
+  target_content_short?: string;
+  /** confession 类型：被举报表白正文 */
+  target_content?: string;
+  target_status?: number;
+  target_status_label?: string;
+  create_time_fmt: string;
+}
+
+/** 综合反馈列表行（type=user_report/bug/feature） */
+export interface GovFeedbackItem {
+  id: number;
+  type: 'user_report' | 'bug' | 'feature';
+  type_label: string;
+  reporter_id: number;
+  reporter_username: string;
+  target_user_id?: number;
+  target_username?: string;
+  context_type?: string;
+  context_id?: number;
+  reason?: string;
+  detail?: string;
+  evidence: Record<string, unknown>[];
+  status: number;
+  status_label: string;
+  handle_note?: string;
+  create_time_fmt: string;
+}
+
 export const adminApi = {
   // 仪表盘
   stats: () => adminGet<AdminStats>('/stats'),
@@ -770,6 +818,25 @@ export const adminApi = {
   // 公告（公开读取 / 管理员保存）
   getNotice: () => get<AdminNotice>('/chat/notice'),
   saveNotice: (content: string) => adminPost<null>('/notice', { content }),
+
+  // 治理：举报审批
+  govReports: (p: {
+    type?: 'message' | 'confession';
+    status?: string;
+    page?: number;
+    per_page?: number;
+  }) => adminGet<AdminPaginated<GovReportItem>>('/gov/reports', p as Record<string, unknown>),
+  handleGovReport: (
+    type: 'message' | 'confession',
+    id: number,
+    d: { action: 'approve' | 'reject'; note?: string },
+  ) => adminPost<null>(`/gov/reports/${type}/${id}/handle`, d),
+
+  // 治理：Bug 反馈
+  govFeedbacks: (p: { type?: string; status?: string; page?: number; per_page?: number }) =>
+    adminGet<AdminPaginated<GovFeedbackItem>>('/gov/feedbacks', p as Record<string, unknown>),
+  setGovFeedbackStatus: (id: number, d: { status: 'resolved' | 'open'; note?: string }) =>
+    adminPost<null>(`/gov/feedbacks/${id}/status`, d),
 };
 
 // ============================================================
