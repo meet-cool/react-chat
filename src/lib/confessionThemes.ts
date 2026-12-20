@@ -4,6 +4,8 @@ export type ConfessionTheme = 'default' | 'pink' | 'ocean' | 'sunset' | 'midnigh
 export const CONFESSION_THEMES: Record<ConfessionTheme, {
   name: string;
   label: string;
+  // 选择器色块用：该主题的代表色（白底页面上可辨识，白系用浅灰、深色主题用主题主色）
+  swatch: string;
   // 详情页背景
   detailBg: string;
   detailGradient: string;
@@ -23,6 +25,7 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   default: {
     name: 'default',
     label: '简约白',
+    swatch: '#F5F7FA',
     detailBg: '#FFFFFF',
     detailGradient: 'linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%)',
     cardBg: '#FFFFFF',
@@ -38,6 +41,7 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   pink: {
     name: 'pink',
     label: '樱花粉',
+    swatch: '#FFC0DB',
     detailBg: '#FFF0F5',
     detailGradient: 'linear-gradient(135deg, #FFF0F5 0%, #FFE4EC 100%)',
     cardBg: 'rgba(255,255,255,0.85)',
@@ -53,6 +57,7 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   ocean: {
     name: 'ocean',
     label: '深海蓝',
+    swatch: '#4FC3F7',
     detailBg: '#05192E',
     detailGradient: 'linear-gradient(135deg, #05192E 0%, #0A2E4A 100%)',
     cardBg: 'rgba(10,40,70,0.8)',
@@ -67,7 +72,8 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   },
   sunset: {
     name: 'sunset',
-    label: '落日橙',
+    label: '满日暖',
+    swatch: '#FF9800',
     detailBg: '#1A0A00',
     detailGradient: 'linear-gradient(135deg, #1A0A00 0%, #3D1500 50%, #6B2D00 100%)',
     cardBg: 'rgba(60,20,5,0.85)',
@@ -83,6 +89,7 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   midnight: {
     name: 'midnight',
     label: '午夜紫',
+    swatch: '#9C27B0',
     detailBg: '#0D0D1A',
     detailGradient: 'linear-gradient(135deg, #0D0D1A 0%, #1A1A3E 50%, #2D1B69 100%)',
     cardBg: 'rgba(20,20,50,0.85)',

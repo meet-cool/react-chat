@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, SendHorizonal, ArrowLeft, UserPlus } from 'lucide-react';
+import { Heart, SendHorizonal, ArrowLeft, UserPlus, Check } from 'lucide-react';
 import { confessionApi } from '../lib/api';
 import { useApp } from '../lib/AppContext';
 import type { Confession } from '../types';
 import { ThemeKey, THEMES } from '../lib/themes';
 import { CONFESSION_THEMES, SOLID_BG_COLORS } from '../lib/confessionThemes';
 import type { ConfessionTheme } from '../lib/confessionThemes';
-
-const THEME_OPTIONS: { key: ConfessionTheme; label: string; previewColor: string }[] = [
-  { key: 'default', label: '简约白', previewColor: '#FFFFFF' },
-  { key: 'pink', label: '樱花粉', previewColor: '#FFF0F5' },
-  { key: 'ocean', label: '深海蓝', previewColor: '#05192E' },
-  { key: 'sunset', label: '落日橙', previewColor: '#1A0A00' },
-  { key: 'midnight', label: '午夜紫', previewColor: '#0D0D1A' },
-];
 
 export function ConfessionPost() {
   const navigate = useNavigate();
@@ -28,12 +20,16 @@ export function ConfessionPost() {
     const saved = localStorage.getItem('confession_theme');
     return (saved === 'ocean' || saved === 'pink' || saved === 'default') ? saved : 'pink';
   });
-  const [selectedTheme, setSelectedTheme] = useState<ConfessionTheme>('pink');
+  const [selectedTheme, setSelectedTheme] = useState<ConfessionTheme>(() => {
+    const saved = localStorage.getItem('confession_detail_theme');
+    return Object.keys(CONFESSION_THEMES).includes(saved ?? '') ? (saved as ConfessionTheme) : 'pink';
+  });
   const [selectedBgColor, setSelectedBgColor] = useState('#FFFFFF');
   const [bgImage, setBgImage] = useState('');
   const T = THEMES[theme];
 
   useEffect(() => { localStorage.setItem('confession_theme', theme); }, [theme]);
+  useEffect(() => { localStorage.setItem('confession_detail_theme', selectedTheme); }, [selectedTheme]);
   useEffect(() => {
     const updateBg = () => {
       const w = window.innerWidth;
@@ -126,12 +122,24 @@ export function ConfessionPost() {
         <div>
           <label className="text-sm font-medium mb-2 block" style={{ color: T.text }}>详情页主题</label>
           <div className="grid grid-cols-5 gap-2">
-            {THEME_OPTIONS.map((opt) => (
-              <button key={opt.key} onClick={() => setSelectedTheme(opt.key)} className="flex flex-col items-center gap-1.5 p-2 transition-all" style={{ background: selectedTheme === opt.key ? opt.previewColor === '#FFFFFF' ? 'var(--color-primary-light)' : opt.previewColor : 'var(--color-card-alt)', border: selectedTheme === opt.key ? '2px solid var(--color-primary)' : '1px solid var(--color-border)', borderRadius: '3px', cursor: 'pointer' }}>
-                <div className="w-8 h-8 rounded-sm" style={{ background: opt.previewColor === '#FFFFFF' ? '#f0f4f8' : opt.previewColor, border: '1px solid var(--color-border)' }} />
-                <span className="text-[10px]" style={{ color: selectedTheme === opt.key ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>{opt.label}</span>
-              </button>
-            ))}
+            {(Object.keys(CONFESSION_THEMES) as ConfessionTheme[]).map((key) => {
+              const opt = CONFESSION_THEMES[key];
+              const isSel = selectedTheme === key;
+              return (
+                <button key={key} onClick={() => setSelectedTheme(key)} className="flex flex-col items-center gap-1.5 p-2 transition-all"
+                  style={{
+                    background: isSel ? opt.accentLight : 'var(--color-card-alt)',
+                    border: isSel ? `2px solid ${opt.accent}` : '1px solid var(--color-border)',
+                    borderRadius: '3px', cursor: 'pointer',
+                  }}>
+                  {/* 色块：用主题代表色（swatch），白系主题用浅灰、深色主题用主题主色，保证白底页面上可辨识 */}
+                  <div className="w-8 h-8 rounded-sm relative" style={{ background: opt.swatch, border: '1px solid var(--color-border)' }}>
+                    {isSel && <Check size={14} className="absolute inset-0 m-auto" style={{ color: opt.accent }} />}
+                  </div>
+                  <span className="text-[10px]" style={{ color: isSel ? opt.accent : 'var(--color-text-muted)' }}>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -139,21 +147,41 @@ export function ConfessionPost() {
         <div>
           <label className="text-sm font-medium mb-2 block" style={{ color: T.text }}>墙上卡片背景</label>
           <div className="flex flex-wrap gap-2">
-            {SOLID_BG_COLORS.map((c) => (
-              <button key={c} onClick={() => setSelectedBgColor(c)} className="w-8 h-8 transition-transform hover:scale-110" style={{ background: c, border: selectedBgColor === c ? '2px solid var(--color-primary)' : '1px solid var(--color-border)', borderRadius: '3px', cursor: 'pointer' }} />
-            ))}
+            {SOLID_BG_COLORS.map((c) => {
+              const isSel = selectedBgColor === c;
+              return (
+                <button key={c} onClick={() => setSelectedBgColor(c)} className="w-8 h-8 relative flex items-center justify-center transition-transform hover:scale-110"
+                  style={{ background: c, border: isSel ? `2px solid ${previewTheme.accent}` : '1px solid var(--color-border)', borderRadius: '3px', cursor: 'pointer' }}>
+                  {isSel && <Check size={14} style={{ color: 'rgba(0,0,0,0.55)' }} />}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* 预览 */}
         <div>
           <label className="text-sm font-medium mb-2 block" style={{ color: T.text }}>预览</label>
-          <div className="p-3 rounded-sm" style={{ background: previewTheme.detailBg, border: `1px solid ${previewTheme.cardBorder}`, minHeight: 80 }}>
-            <p className="text-sm leading-relaxed" style={{ color: previewTheme.textSecondary }}>
-              {content || '你的表白内容将显示在这里…'}
-            </p>
-            <div className="mt-2 text-xs" style={{ color: previewTheme.muted }}>
-              {target && <>→ {target}</>}
+          <div className="p-3 rounded-sm" style={{ background: previewTheme.detailGradient, backgroundColor: previewTheme.detailBg, border: `1px solid ${previewTheme.cardBorder}`, minHeight: 80 }}>
+            <div className="p-3" style={{ background: previewTheme.cardBg, border: `1px solid ${previewTheme.cardBorder}`, borderRadius: '3px', boxShadow: previewTheme.cardShadow }}>
+              <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center justify-center font-bold text-xs" style={{ width: 24, height: 24, background: previewTheme.accentLight, color: previewTheme.accent, borderRadius: '3px' }}>
+                  匿
+                </div>
+                <div>
+                  <p className="text-xs font-medium" style={{ color: previewTheme.text }}>{target || '匿名'}</p>
+                  <p className="text-xs" style={{ color: previewTheme.muted }}>详情页效果预览</p>
+                </div>
+              </div>
+              <p className="text-sm leading-relaxed" style={{ color: previewTheme.textSecondary }}>
+                {content || '你的表白内容将显示在这里…'}
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <button type="button" className="flex items-center gap-1.5" style={{ height: 28, padding: '0 12px', fontSize: 12, border: `1px solid ${previewTheme.accent}`, background: 'transparent', color: previewTheme.accent, borderRadius: 3, cursor: 'default' }}>
+                  <Heart size={12} />喜欢 0
+                </button>
+                <span className="text-xs" style={{ color: previewTheme.muted }}>卡片背景将使用上方所选颜色</span>
+              </div>
             </div>
           </div>
         </div>

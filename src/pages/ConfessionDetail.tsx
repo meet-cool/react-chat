@@ -197,11 +197,19 @@ export function ConfessionDetail() {
 
   if (!confession) return null;
 
+  // 详情页主题取帖子自身 theme 字段（后端详情接口返回）；key 缺失/脏值回退 'default'，
+  // 不再走全局主题（THEMES[localStorage]）——这是「发布后没样式」的根因修复点
+  const confTheme: ConfessionTheme =
+    confession.theme && (confession.theme as ConfessionTheme) in CONFESSION_THEMES
+      ? (confession.theme as ConfessionTheme)
+      : 'default';
+  const CT = CONFESSION_THEMES[confTheme];
+
   return (
     <div
       className="flex flex-col h-screen"
       style={{
-        background: `url(/${bgImage}) center center / cover ${T.cardBg}`,
+        background: `url(/${bgImage}) center center / cover no-repeat, ${CT.detailGradient}`,
       }}
     >
       {/* 头部 */}
@@ -215,7 +223,7 @@ export function ConfessionDetail() {
           style={{
             width: 32, height: 32, padding: 0,
             background: 'transparent', border: 'none',
-            color: T.textMuted, cursor: 'pointer', borderRadius: 3,
+            color: CT.muted, cursor: 'pointer', borderRadius: 3,
           }}
         >
           <ArrowLeft size={14} />
@@ -230,7 +238,7 @@ export function ConfessionDetail() {
         {/* 表白内容卡片 */}
         <div
           className="p-4 max-w-full min-w-0"
-          style={{ background: T.cardBg, border: `1px solid ${T.cardBorder}` }}
+          style={{ background: CT.cardBg, border: `1px solid ${CT.cardBorder}`, boxShadow: CT.cardShadow, color: CT.cardText }}
         >
           {/* 作者信息 */}
           <div className="flex items-center justify-between mb-3">
@@ -241,8 +249,8 @@ export function ConfessionDetail() {
                   style={{
                     width: 36,
                     height: 36,
-                    background: T.labelBg,
-                    color: T.primary,
+                    background: CT.accentLight,
+                    color: CT.accent,
                     borderRadius: '3px',
                   }}
                 >
@@ -252,10 +260,10 @@ export function ConfessionDetail() {
                 <Avatar username={confession.username} avatar={confession.avatar} size={36} />
               )}
               <div>
-                <span className="text-sm font-medium" style={{ color: T.text }}>
+                <span className="text-sm font-medium" style={{ color: CT.text }}>
                   {confession.anonymous ? '匿名' : confession.username}
                 </span>
-                <p className="text-xs" style={{ color: T.textMuted }}>
+                <p className="text-xs" style={{ color: CT.muted }}>
                   {confession.create_time_fmt}
                 </p>
               </div>
@@ -263,7 +271,7 @@ export function ConfessionDetail() {
             {confession.target_name && (
               <span
                 className="text-xs px-2 py-1"
-                style={{ background: T.labelBg, color: T.primary, borderRadius: '3px' }}
+                style={{ background: CT.accentLight, color: CT.accent, borderRadius: '3px' }}
               >
                 → {confession.target_name}
               </span>
@@ -273,7 +281,7 @@ export function ConfessionDetail() {
           {/* 表白内容 */}
           <p
             className="text-base leading-relaxed mb-4"
-            style={{ color: T.textSecondary }}
+            style={{ color: CT.textSecondary }}
           >
             {confession.content}
           </p>
@@ -281,7 +289,7 @@ export function ConfessionDetail() {
           {/* 操作栏（flex-wrap：窄屏下「确认删除/取消」等放不下的按钮换行，防止整卡被撑出视口） */}
           <div
             className="flex flex-wrap items-center gap-2 pt-3"
-            style={{ borderTop: `1px solid ${T.divider}` }}
+            style={{ borderTop: `1px solid ${CT.cardBorder}` }}
           >
             {/* 左侧：互动按钮 */}
             <div className="flex items-center gap-1 flex-1">
@@ -290,9 +298,9 @@ export function ConfessionDetail() {
                 className="flex-1 flex items-center justify-center gap-1.5 transition-all duration-200 hover:opacity-90"
                 style={{
                   height: 32, padding: '0 12px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                  border: `1px solid ${confession.liked ? T.primary : T.textMuted}`,
-                  background: confession.liked ? T.primary : 'transparent',
-                  color: confession.liked ? '#fff' : T.textMuted,
+                  border: `1px solid ${confession.liked ? CT.accent : CT.muted}`,
+                  background: confession.liked ? CT.accent : 'transparent',
+                  color: confession.liked ? '#fff' : CT.muted,
                   cursor: 'pointer', borderRadius: 3, whiteSpace: 'nowrap',
                   minHeight: 32,
                 }}
@@ -305,9 +313,9 @@ export function ConfessionDetail() {
                 className="flex-1 flex items-center justify-center gap-1.5 transition-all duration-200 hover:opacity-80"
                 style={{
                   height: 32, padding: '0 12px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                  border: `1px solid ${confession.bookmarked ? T.warning : T.textMuted}`,
-                  background: confession.bookmarked ? `${T.warning}22` : 'transparent',
-                  color: confession.bookmarked ? T.warning : T.textMuted,
+                  border: `1px solid ${confession.bookmarked ? CT.accent : CT.muted}`,
+                  background: confession.bookmarked ? `${CT.accent}22` : 'transparent',
+                  color: confession.bookmarked ? CT.accent : CT.muted,
                   cursor: 'pointer', borderRadius: 3, whiteSpace: 'nowrap',
                   minHeight: 32,
                 }}
@@ -323,9 +331,9 @@ export function ConfessionDetail() {
                 className="flex items-center justify-center gap-1 transition-all duration-200 hover:opacity-80"
                 style={{
                   height: 32, padding: '0 12px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                  border: `1px solid ${T.textMuted}`,
+                  border: `1px solid ${CT.muted}`,
                   background: 'transparent',
-                  color: T.textMuted, cursor: 'pointer', borderRadius: 3,
+                  color: CT.muted, cursor: 'pointer', borderRadius: 3,
                   minHeight: 32,
                 }}
               >
@@ -337,9 +345,9 @@ export function ConfessionDetail() {
                   className="flex items-center justify-center gap-1 transition-all duration-200 hover:opacity-80"
                   style={{
                     height: 32, padding: '0 12px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                    border: `1px solid ${T.primary}`,
+                    border: `1px solid ${CT.accent}`,
                     background: 'transparent',
-                    color: T.primary, cursor: 'pointer', borderRadius: 3,
+                    color: CT.accent, cursor: 'pointer', borderRadius: 3,
                     minHeight: 32,
                   }}
                 >
@@ -351,9 +359,9 @@ export function ConfessionDetail() {
                 className="flex items-center justify-center transition-all duration-200 hover:opacity-80"
                 style={{
                   width: 32, height: 32, padding: 0,
-                  border: `1px solid ${T.textMuted}`,
+                  border: `1px solid ${CT.muted}`,
                   background: 'transparent',
-                  color: T.textMuted, cursor: 'pointer', borderRadius: 3,
+                  color: CT.muted, cursor: 'pointer', borderRadius: 3,
                   minHeight: 32,
                 }}
                 title="举报"
@@ -369,9 +377,9 @@ export function ConfessionDetail() {
                     className="flex items-center justify-center transition-all duration-200 hover:opacity-80"
                     style={{
                       width: 32, height: 32, padding: 0,
-                      border: `1px solid ${T.textMuted}`,
+                      border: `1px solid ${CT.muted}`,
                       background: 'transparent',
-                      color: T.textMuted, cursor: 'pointer', borderRadius: 3,
+                      color: CT.muted, cursor: 'pointer', borderRadius: 3,
                       minHeight: 32,
                     }}
                     title="删除"
@@ -397,8 +405,8 @@ export function ConfessionDetail() {
                       className="flex items-center justify-center transition-all duration-200 hover:opacity-80"
                       style={{
                         height: 32, padding: '0 12px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                        border: `1px solid ${T.textMuted}`,
-                        background: 'transparent', color: T.textMuted,
+                        border: `1px solid ${CT.muted}`,
+                        background: 'transparent', color: CT.muted,
                         borderRadius: 3, minHeight: 32, cursor: 'pointer',
                       }}
                     >
@@ -414,18 +422,18 @@ export function ConfessionDetail() {
         {/* 评论区 */}
         <div
           className="p-4"
-          style={{ background: T.cardBg, border: `1px solid ${T.cardBorder}` }}
+          style={{ background: CT.cardBg, border: `1px solid ${CT.cardBorder}`, boxShadow: CT.cardShadow }}
         >
           <div className="flex items-center gap-2 mb-3">
-            <MessageCircle size={16} style={{ color: T.textMuted }} />
-            <span className="text-sm font-medium" style={{ color: T.text }}>
+            <MessageCircle size={16} style={{ color: CT.muted }} />
+            <span className="text-sm font-medium" style={{ color: CT.text }}>
               评论 ({confession.comments.length})
             </span>
           </div>
 
           {/* 评论列表 */}
           {confession.comments.length === 0 ? (
-            <div className="py-6 text-center" style={{ color: T.textMuted }}>
+            <div className="py-6 text-center" style={{ color: CT.muted }}>
               <MessageCircle size={32} opacity={0.3} className="mx-auto mb-2" />
               <p className="text-sm">还没有评论</p>
               {isLogged && <p className="text-xs mt-1">快来写第一条评论吧</p>}
@@ -437,14 +445,14 @@ export function ConfessionDetail() {
                   <Avatar username={comment.username} avatar={comment.avatar} size={28} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-xs font-medium" style={{ color: T.text }}>
+                      <span className="text-xs font-medium" style={{ color: CT.text }}>
                         {comment.username}
                       </span>
-                      <span className="text-xs" style={{ color: T.textMuted }}>
+                      <span className="text-xs" style={{ color: CT.muted }}>
                         {comment.create_time_fmt}
                       </span>
                     </div>
-                    <p className="text-sm leading-relaxed" style={{ color: T.textSecondary }}>
+                    <p className="text-sm leading-relaxed" style={{ color: CT.textSecondary }}>
                       {comment.content}
                     </p>
                   </div>
@@ -455,7 +463,7 @@ export function ConfessionDetail() {
 
           {/* 评论输入 */}
           {isLogged ? (
-            <div className="flex items-center gap-2 pt-3" style={{ borderTop: `1px solid ${T.divider}` }}>
+            <div className="flex items-center gap-2 pt-3" style={{ borderTop: `1px solid ${CT.cardBorder}` }}>
               <input
                 type="text"
                 value={commentText}
@@ -469,9 +477,9 @@ export function ConfessionDetail() {
                 placeholder="写下你的评论..."
                 className="flex-1 text-sm"
                 style={{
-                  background: T.inputBg,
-                  border: `1px solid ${T.cardBorder}`,
-                  color: T.text,
+                  background: CT.accentLight,
+                  border: `1px solid ${CT.cardBorder}`,
+                  color: CT.text,
                   borderRadius: '3px',
                   padding: '8px 12px',
                   outline: 'none',
@@ -483,8 +491,8 @@ export function ConfessionDetail() {
                 className="flex items-center justify-center gap-1 transition-all duration-200 hover:opacity-90"
                 style={{
                   height: 36, padding: '0 16px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                  background: commenting ? `${T.primary}88` : T.primary,
-                  color: '#fff', border: `1px solid ${T.primary}`,
+                  background: commenting ? `${CT.accent}88` : CT.accent,
+                  color: '#fff', border: `1px solid ${CT.accent}`,
                   borderRadius: 3, minHeight: 36, cursor: commenting ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -493,7 +501,7 @@ export function ConfessionDetail() {
               </button>
             </div>
           ) : (
-            <div className="pt-3 text-center" style={{ borderTop: `1px solid ${T.divider}` }}>
+            <div className="pt-3 text-center" style={{ borderTop: `1px solid ${CT.cardBorder}` }}>
               <button
                 onClick={() => {
                   addToast('请先登录后再评论', 'warning');
@@ -502,8 +510,8 @@ export function ConfessionDetail() {
                 className="flex items-center justify-center gap-1 transition-all duration-200 hover:opacity-90"
                 style={{
                   height: 36, padding: '0 16px', fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                  background: T.primary, color: '#fff',
-                  border: `1px solid ${T.primary}`, borderRadius: 3,
+                  background: CT.accent, color: '#fff',
+                  border: `1px solid ${CT.accent}`, borderRadius: 3,
                   minHeight: 36, cursor: 'pointer',
                 }}
               >
