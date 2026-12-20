@@ -24,6 +24,9 @@ interface PushSubscriptionJSONLike {
   keys?: Record<string, string>;
 }
 
+/** denied 日志只记一次，不重复刷 console */
+let deniedLogged = false;
+
 /** 登录后调用：申请通知权限 + 向后端登记推送订阅。全程静默失败，不阻塞登录流程 */
 export async function setupWebPush(): Promise<void> {
   if (isNativeApp()) return;
@@ -32,7 +35,14 @@ export async function setupWebPush(): Promise<void> {
     if (!getToken()) return; // 未登录不订阅
 
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return;
+    if (permission !== 'granted') {
+      // denied 只记一次日志：权限被拒后不可恢复，全程静默不重试、不再打扰（页面内兜底通知同样不可用）
+      if (permission === 'denied' && !deniedLogged) {
+        deniedLogged = true;
+        console.warn('[Push] Notification 权限已被拒绝：系统通知不可用，后续不再请求（需用户在浏览器设置中手动开启）');
+      }
+      return;
+    }
 
     const reg = await navigator.serviceWorker.ready;
     const res = await fetch(`${getApiBaseUrl()}/chat/push/public-key`);

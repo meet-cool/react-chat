@@ -3,6 +3,7 @@ import type { Room, ChatMessage, RoomMember } from '../types';
 import { roomApi, messageApi, socialApi } from '../lib/api';
 import { useLongPolling, type LongPollContext } from '../lib/useLongPolling';
 import { playMessageSound } from './sound';
+import { notifyInApp, previewOf } from './notify';
 
 const PAGE_SIZE = 50;
 
@@ -209,12 +210,25 @@ export function useChatRooms(opts: UseChatRoomsOptions): UseChatRoomsReturn {
     setMessages((prev) => mergeNewMessages(prev, list));
     // 提示音：仅对「真正新于基线 且 他人发送」的消息响（进入时加载的历史不响；
     // 自己发的乐观插入也不响）。基线在 loadMessages 完成时设定，自己发消息会推进 lastMessageId。
-    const hasGenuineNew = list.some((m) => !m.is_self && m.id > baselineIdRef.current);
-    if (hasGenuineNew) {
+    const genuine = list.filter((m) => !m.is_self && m.id > baselineIdRef.current);
+    if (genuine.length > 0) {
       // 把基线推进到最新，后续长轮询只响更新的消息
       const maxNew = list.reduce((mx, m) => Math.max(mx, m.id), baselineIdRef.current);
       baselineIdRef.current = maxNew;
       playMessageSound();
+      // 页面内兜底系统通知：仅后台标签页且未被 SW 控制时弹（notifyInApp 内含全部守卫）；
+      // 与 SW push / 后台扫描层共享同一 tag 与去重注册表，同一条消息不会双弹
+      const room = activeRoomRef.current;
+      if (room) {
+        const latest = genuine.reduce((a, b) => (a.id > b.id ? a : b));
+        notifyInApp(
+          'room',
+          room.id,
+          latest.id,
+          `${room.name ? `${room.name} · ` : ''}${latest.username || '有人'}`,
+          previewOf(latest.type, latest.content)
+        );
+      }
     }
   };
   pollFailRef.current = (err: unknown) => {

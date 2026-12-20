@@ -1,153 +1,126 @@
-/*
- * Arcle PWA Service Worker
- * - 静态资源（带 hash 的构建产物）：缓存优先
- * - 页面导航：网络优先，离线回退缓存的 index.html
- * - 后端 API（/chat /english /moments，含 AI 流式请求）：一律直连，不做缓存
+/**
+ * Arcle (Arc Light) PWA Service Worker
+ * 1. 离线兜底（缓存页面）
+ * 2. Web Push 事件处理：弹 OS 级系统通知 + 点击深链回对应会话
  */
-const CACHE_NAME = 'arcle-pwa-v1';
-const SHELL_CACHE = 'arcle-shell-v1';
 
+const CACHE_NAME = 'arcle-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/logo.png',
   '/pwa-192.png',
   '/pwa-512.png',
-  '/favicon.svg',
 ];
 
-// 后端业务路径：直连网络（流式/鉴权/实时数据不经过 SW 缓存）
-const API_PREFIXES = ['/chat/', '/english/', '/moments/', '/chat', '/english', '/moments'];
-
+// 安装：缓存页面壳（PWA 安装前提）
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_ASSETS).catch(() => undefined))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
   );
+  self.skipWaiting();
 });
 
+// 激活：清理旧缓存
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k !== CACHE_NAME && k !== SHELL_CACHE)
-            .map((k) => caches.delete(k))
-        )
-      )
-      .then(() => self.clients.claim())
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
+  self.clients.claim();
 });
 
-self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting();
-});
-
-function isApiRequest(url) {
-  return API_PREFIXES.some(
-    (p) => url.pathname === p || url.pathname.startsWith(p + '/')
-  );
-}
-
-// 开发态直连（不缓存）：Vite dev 模块与带查询串的 URL。
-// dev 模块内容随 HMR/重启变化，一旦进缓存就会冻结陈旧代码导致白屏；
-// 生产构建产物无查询串且路径为 /assets/*，不受影响。
-function isDevOrDynamic(url) {
-  return (
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/@vite') ||
-    url.pathname.startsWith('/@react-refresh') ||
-    url.pathname.startsWith('/node_modules/') ||
-    url.search.length > 0
-  );
-}
-
+// 兜底：shell 资源失败时返回缓存（PWA 已启动后断网仍可打开）
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // 跨域（第三方头像等）直连
-  if (isApiRequest(url)) return; // 后端 API 直连
-  if (isDevOrDynamic(url)) return; // dev 模块 / 动态 URL 直连，绝不进缓存
-
-  // 页面导航：网络优先，离线回退 shell
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(SHELL_CACHE).then((c) => c.put('/index.html', copy)).catch(() => undefined);
-          return res;
-        })
-        .catch(async () => {
-          // 离线回退：先查 shell 缓存；都没有则直连网络重试。
-          // 绝不返回 undefined——否则导航请求永不完成，页面挂起（ERR_RESULT_CODE_HUNG）。
-          const cached = (await caches.match('/index.html')) || (await caches.match('/'));
-          return cached || fetch(req);
-        })
-    );
-    return;
-  }
-
-  // 构建产物（/assets/*.hash.js|css 等）：缓存优先
-  if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(
-      caches.match(req).then(
-        (cached) =>
-          cached ||
-          fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => undefined);
-            return res;
-          })
-      )
-    );
-  }
-  // 其余同源 GET（图片/字体/声音等）：命中缓存返回，否则直连
-  else {
-    event.respondWith(
-      caches.match(req).then((cached) => cached || fetch(req))
-    );
-  }
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || Response.error()))
+  );
 });
 
-// ===== Web Push 推送（PWA 关闭标签页也能收到） =====
+// ===== Web Push：应用不在前台（PWA 已安装 / SW 在跑 / 标签页后台）也弹 OS 级通知 =====
+// 后端 payload（PushService 下发 JSON）字段：
+//   title   标题（私聊=发送者昵称；房间/群=「房间名 · 昵称」）
+//   body    消息预览（后端 PushService::previewOf 已截断/归一）
+//   url     深链路径（缺省 /chat）
+//   conv_type 'private' | 'room' | 'group'（可缺省 → 走 url 兜底，向后兼容旧 payload）
+//   conv_id   会话标识（private=发送者用户id；room/group=对应 id）
+//   sender    发送者昵称（展示兜底用）
+function deepUrlFromPayload(data) {
+  // 优先按 conv_type/conv_id 拼深链；缺字段时退回 url 字段（旧 payload 兼容）
+  if (data.conv_type === 'private' && data.conv_id) return '/chat?user=' + data.conv_id;
+  if (data.conv_type === 'room' && data.conv_id) return '/chat?room=' + data.conv_id;
+  if (data.conv_type === 'group' && data.conv_id) return '/chat?group=' + data.conv_id;
+  return data.url || '/chat';
+}
+
+function tagFromPayload(data) {
+  // tag 与页面内兜底通知（src/lib/notify.ts）保持同一口径：同一条消息不双重弹
+  return 'arcle-' + (data.conv_type || 'msg') + '-' + (data.conv_id != null ? data.conv_id : 'chat');
+}
+
 self.addEventListener('push', (event) => {
-  let data = { title: '弧光', body: '你有新消息', url: '/chat' };
+  let data = {};
   try {
-    if (event.data) data = { ...data, ...event.data.json() };
+    if (event.data) data = event.data.json() || {};
   } catch {
-    if (event.data) data.body = event.data.text();
+    try { if (event.data) data = { body: event.data.text() }; } catch { /* 保持空载荷 */ }
   }
   event.waitUntil(
     self.registration.showNotification(data.title || '弧光', {
       body: data.body || '收到新消息',
-      tag: 'arcle-message',
+      tag: tagFromPayload(data),
       renotify: true,
       icon: '/pwa-192.png',
       badge: '/pwa-192.png',
-      data: { url: data.url || '/chat' },
+      data: {
+        url: deepUrlFromPayload(data),
+        convType: data.conv_type || '',
+        convId: data.conv_id != null ? data.conv_id : null,
+      },
     })
   );
 });
 
+// 点击通知：关通知 → 找已开的 app → 深链进对应会话；没有开过的 → 新开窗
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/chat';
+  const target = (event.notification.data && event.notification.data.url) || '/chat';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    (async () => {
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of list) {
-        if (client.url.includes(self.location.origin)) {
-          return client.focus();
+        let sameOrigin = false;
+        try {
+          sameOrigin = new URL(client.url).origin === self.location.origin;
+        } catch {
+          continue; // 非 URL client（如旧 SW client）跳过
         }
+        if (!sameOrigin) continue;
+        await client.focus();
+        // 深链与当前页面不一致才导航（已停在该会话则纯 focus，避免整页刷新打断状态）
+        let differs = true;
+        try {
+          const u = new URL(client.url);
+          differs = u.pathname + u.search !== target;
+        } catch {
+          differs = true;
+        }
+        if (differs && client.navigate) {
+          await client.navigate(target).catch(() => {});
+        }
+        return;
       }
-      return self.clients.openWindow(url);
-    })
+      // 没有已开的同源页面 → 新开一个窗口直达会话
+      await self.clients.openWindow(target);
+    })()
   );
 });

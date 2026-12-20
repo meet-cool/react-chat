@@ -1,5 +1,6 @@
 import { conversationApi, messageApi, roomApi } from './api';
 import { isNativeApp, setKeepAliveNotifyEnabled } from './native';
+import { hasNotified, notifyInApp, previewOf } from './notify';
 import type { ChatMessage, Conversation, Room } from '../types';
 
 /**
@@ -10,7 +11,9 @@ import type { ChatMessage, Conversation, Room } from '../types';
  * - 浏览器/PWA：document.hidden 时继续轮询（后台计时器约 1 次/分钟），
  *   有新消息用 Notification API 弹系统通知；标签页关闭后由 Web Push（后端推送）兜底。
  *
- * 去重策略（浏览器侧）：
+ * 去重策略（浏览器侧，三方共享 notify.ts 的 tag + 注册表，同一条消息只弹一次）：
+ * - 响铃位兜底（长轮询到消息处）立即弹，扫描层通过 hasNotified 跳过已弹过的消息
+ * - 页面被 SW 控制时（生产 PWA）OS 通知归 SW push 路径，扫描层与响铃位全部让位
  * - 私聊按 last_message_time 去重；未登记过的旧会话只提醒 5 分钟内的未读，防历史轰炸
  * - 房间按最新消息 id 基线；进入后台首轮静默建基线（回前台即重置）
  */
@@ -122,7 +125,15 @@ async function scanConversations(): Promise<void> {
         continue;
       }
       convSeen.set(c.id, c.last_message_time);
-      showWebNotification(c.other_username || '新消息', msgPreview(c.last_message, 'text'));
+      // 响铃位兜底已弹过这条（同会话同消息）则跳过，只推进基线
+      if (hasNotified('private', c.other_id, c.last_message_id ?? 0)) continue;
+      notifyInApp(
+        'private',
+        c.other_id,
+        c.last_message_id ?? 0,
+        c.other_username || '新消息',
+        previewOf('text', c.last_message)
+      );
     } catch {
       // 单个会话失败不影响其余
     }
@@ -146,34 +157,19 @@ async function scanRooms(): Promise<void> {
       if (base === undefined) continue; // 基线首建轮静默
       if (latest.id <= base) continue;
       if (latest.is_self || latest.is_recalled) continue;
-      showWebNotification(r.name || '聊天室', `${latest.username || '有人'}：${msgPreview(latest.content, latest.type)}`);
+      // 响铃位兜底已弹过这条消息则跳过，只推进基线
+      if (hasNotified('room', r.id, latest.id)) continue;
+      notifyInApp(
+        'room',
+        r.id,
+        latest.id,
+        `${r.name ? `${r.name} · ` : ''}${latest.username || '有人'}`,
+        previewOf(latest.type, latest.content)
+      );
     } catch {
       // 单个房间失败不影响其余
     }
   }
 }
 
-/** 浏览器系统通知（仅 document.hidden 场景调用；权限未授予时静默跳过） */
-function showWebNotification(title: string, body: string): void {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  try {
-    new Notification(title || '弧光', {
-      body: body || '收到新消息',
-      tag: 'arcle-message',
-      icon: '/pwa-192.png',
-    });
-  } catch {
-    // 部分 Android 浏览器要求走 SW 通知，失败静默
-  }
-}
 
-/** 消息内容转通知预览文案 */
-function msgPreview(content: string, type: string): string {
-  if (type === 'dice') return '[骰子]';
-  if (type === 'pat') return content || '[拍一拍]';
-  const s = (content || '').trim();
-  if (!s) return '[消息]';
-  if (/\[img\]/i.test(s)) return '[图片]';
-  if (/^https?:\/\//i.test(s)) return '[链接]';
-  return s.length > 60 ? `${s.slice(0, 60)}…` : s;
-}

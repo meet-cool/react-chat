@@ -5,6 +5,7 @@ import { groupApi } from '../lib/api';
 import { mergeNewMessages } from '../lib/useChatRooms';
 import { useLongPolling, type LongPollContext } from '../lib/useLongPolling';
 import { playMessageSound } from '../lib/sound';
+import { notifyInApp, previewOf } from '../lib/notify';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { AvatarView } from './HashAvatar';
@@ -111,10 +112,23 @@ export function GroupChatView({ group, currentUserId, onBack, onGroupUpdated, on
     lastIdRef.current = Math.max(lastIdRef.current, ...incoming.map((m) => m.id));
     // 提示音：仅「真正新于基线 且 他人发送」的消息响（进入群时拉取的历史不响；
     // 自己刚发的不响）。响铃后推进基线。
-    const hasGenuineNew = incoming.some((m) => m.user_id !== currentUserId && m.id > baselineIdRef.current);
-    if (hasGenuineNew) {
+    const genuine = incoming.filter((m) => m.user_id !== currentUserId && m.id > baselineIdRef.current);
+    if (genuine.length > 0) {
       baselineIdRef.current = incoming.reduce((mx, m) => Math.max(mx, m.id), baselineIdRef.current);
       playMessageSound();
+      // 页面内兜底系统通知：仅后台标签页且未被 SW 控制时弹（notifyInApp 内含全部守卫）；
+      // 与 SW push / 后台扫描层共享同一 tag 与去重注册表，同一条消息不会双弹（系统消息不弹）
+      const notifyable = genuine.filter((m) => m.type !== 'system');
+      if (notifyable.length > 0) {
+        const latest = notifyable.reduce((a, b) => (a.id > b.id ? a : b));
+        notifyInApp(
+          'group',
+          group.id,
+          latest.id,
+          `${group.name ? `${group.name} · ` : ''}${latest.username || '有人'}`,
+          previewOf(latest.type, latest.content)
+        );
+      }
     }
     setMessages((prev) => mergeNewMessages(prev, incoming));
     // 系统消息（成员变动等）→ 刷新成员/详情
