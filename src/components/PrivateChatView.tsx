@@ -52,8 +52,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
   const sendingRef = useRef(false);
   const [content, setContent] = useState('');
   const [mode, setMode] = useState<'text' | 'bbcode'>('text');
-  const [listLoading, setListLoading] = useState(false);
-  const [showListMobile, setShowListMobile] = useState(true);
   // 消息搜索
   const [searchOpen, setSearchOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -97,19 +95,14 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
 
   // 加载会话列表
   const loadConversations = useCallback(async () => {
-    setListLoading(true);
     const requestId = ++listLoadSeqRef.current;
     try {
-      // 8s 超时兜底：单线程后端被长轮询/慢请求堵住时，避免骨架无限卡住
+      // 8s 超时兜底：单线程后端被长轮询/慢请求堵住时，避免卡住
       const list = await conversationApi.list();
       if (requestId !== listLoadSeqRef.current) return; // 已有更新的重载请求，丢弃
       setConversations(list);
     } catch {
       // 静默（后端暂不可用时保持上次数据，不清空）
-    } finally {
-      if (requestId === listLoadSeqRef.current) {
-        setListLoading(false);
-      }
     }
   }, []);
 
@@ -180,7 +173,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
   useEffect(() => {
     if (propActiveConv) {
       setActiveConv(propActiveConv);
-      setShowListMobile(false);
       loadMessages(propActiveConv.id);
       return;
     }
@@ -194,7 +186,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
         if (!cancelled) {
           if (found) {
             setActiveConv(found);
-            setShowListMobile(false);
             await loadMessages(found.id);
           } else {
             const tempConv: Conversation = {
@@ -210,7 +201,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
               update_time: result.create_time,
             };
             setActiveConv(tempConv);
-            setShowListMobile(false);
             await loadMessages(tempConv.id);
           }
           onBack?.();
@@ -224,17 +214,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
     })();
     return () => { cancelled = true; };
   }, [targetUserId, loadConversations, loadMessages, addToast, onBack]);
-
-  // 选择会话
-  const handleSelectConv = async (c: Conversation) => {
-    if (activeConv?.id === c.id) return;
-    setActiveConv(c);
-    setMessages([]);
-    lastMsgIdRef.current = 0;
-    setShowListMobile(false);
-    await loadMessages(c.id);
-    setConversations((prev) => prev.map((x) => (x.id === c.id ? { ...x, unread: 0 } : x)));
-  };
 
   // 轮询当前会话新消息
   // 定期刷新会话列表
@@ -529,69 +508,8 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
 
   return (
     <div className="flex h-full" style={{ background: 'var(--color-bg)' }}>
-      {/* 会话列表 - 移动端显示 */}
-      <div
-        className={`${showListMobile ? 'flex' : 'hidden'} md:flex flex-col w-full md:w-72 border-r`}
-        style={{ borderColor: 'var(--color-divider)', background: 'var(--color-card)' }}
-      >
-        <div className="p-4 border-b" style={{ borderColor: 'var(--color-divider)' }}>
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
-              <MessageSquare size={16} /> 私聊
-            </h2>
-            {onBack && (
-              <button onClick={onBack} className="btn btn-sm" title="返回聊天室列表">
-                <span className="hidden lg:inline">返回</span>
-              </button>
-            )}
-          </div>
-          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>互相关注即可发起私聊</p>
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {listLoading ? (
-            <div className="p-4 space-y-2">
-              {[1, 2, 3].map((i) => <div key={i} className="skeleton h-14" />)}
-            </div>
-          ) : conversations.length === 0 ? (
-            <div className="p-8 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>
-              暂无私聊会话
-              <br />
-              <span className="text-xs">前往通讯录发起私聊</span>
-            </div>
-          ) : (
-            conversations.map((c) => {
-              const isActive = c.id === activeConv?.id;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => handleSelectConv(c)}
-                  className="w-full flex items-center gap-3 p-3 text-left transition-colors"
-                  style={isActive ? { background: 'var(--color-primary-light)', borderLeft: '3px solid var(--color-primary)' } : { borderLeft: '3px solid transparent' }}
-                  onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--color-hover-bg)'; }}
-                  onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
-                >
-                  <Avatar username={c.other_username} avatar={c.other_avatar} size={40} online={c.other_online} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>{c.other_username}</span>
-                      {c.last_message_fmt && <span className="text-[10px] ml-2" style={{ color: 'var(--color-text-muted)' }}>{c.last_message_fmt}</span>}
-                    </div>
-                    <p className="text-xs truncate mt-0.5" style={{ color: 'var(--color-text-light)' }}>{c.last_message || '开始对话吧'}</p>
-                  </div>
-                  {c.unread > 0 && (
-                    <span className="text-[10px] px-1.5 py-0.5 ml-1" style={{ background: 'var(--color-error)', color: '#FFFFFF', minWidth: 18, textAlign: 'center' }}>
-                      {c.unread > 99 ? '99+' : c.unread}
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* 消息区 */}
-      <div className={`${showListMobile ? 'hidden' : 'flex'} md:flex flex-1 flex-col min-w-0 min-h-0`}>
+      {/* 消息区（原「私聊」快捷列已删除：会话选择统一由左侧会话列表承担） */}
+      <div className="flex flex-1 flex-col min-w-0 min-h-0">
         {activeConv ? (
           <>
             {/* 会话头部 */}
