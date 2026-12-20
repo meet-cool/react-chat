@@ -18,6 +18,8 @@ interface AdminAuthState {
   admin: AdminUser | null;
   loading: boolean;
   login: (account: string, password: string) => Promise<void>;
+  /** SSO 直通：持主站 JWT 调 /chat/admin/sso，管理角色则签发后台 token；403/401 抛错 */
+  sso: (mainToken: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
 }
@@ -92,14 +94,34 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setAdmin(u);
   }, []);
 
+  const sso = useCallback(async (mainToken: string) => {
+    // SSO 直通：持主站 JWT 调 /chat/admin/sso，后端完成验签 + 管理角色判定后签发后台 token。
+    // 与 refresh() 一样走独立 fetch（不经全局 request()，也不带管理员头——调用方此刻可能尚无后台凭证）。
+    // 403（无管理权限 / 账号禁用）与 401/网络异常（主站登录已失效）分别抛出不同错误，由调用方展示。
+    const res = await fetch(`${getApiBaseUrl()}/chat/admin/sso`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: mainToken }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.status === 403) {
+      throw new Error(typeof json?.msg === 'string' && json.msg ? json.msg : '无管理权限');
+    }
+    if (!res.ok || !json?.data?.token) {
+      throw new Error('主站登录已失效');
+    }
+    setAdminToken(json.data.token as string);
+    setAdmin(json.data.userinfo as AdminUser);
+  }, []);
+
   const logout = useCallback(() => {
     clearAdminToken();
     setAdmin(null);
   }, []);
 
   const value = useMemo(
-    () => ({ admin, loading, login, logout, refresh }),
-    [admin, loading, login, logout, refresh],
+    () => ({ admin, loading, login, sso, logout, refresh }),
+    [admin, loading, login, sso, logout, refresh],
   );
 
   return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;

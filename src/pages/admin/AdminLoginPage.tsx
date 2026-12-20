@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Loader2, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useAdminAuth } from '../../lib/AdminContext';
 import { useApp } from '../../lib/AppContext';
+import { getToken } from '../../lib/api';
 
 export function AdminLoginPage() {
-  const { login } = useAdminAuth();
+  const { login, sso } = useAdminAuth();
   const { addToast } = useApp();
   const navigate = useNavigate();
 
@@ -13,6 +14,33 @@ export function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
+  // 主站登录已失效（SSO 401/网络异常）时在表单上方提示，回落账号密码登录
+  const [ssoFailed, setSsoFailed] = useState(false);
+
+  // SSO 直通：挂载时若主站 token 有效，静默调 /chat/admin/sso 换后台 token 并跳仪表板；
+  // 403（无管理权限）弹 warning，401/网络异常则回落账号密码表单。
+  useEffect(() => {
+    const mainToken = getToken();
+    if (!mainToken) return;
+    let cancelled = false;
+    sso(mainToken)
+      .then(() => {
+        if (cancelled) return;
+        addToast('已通过主站登录直通后台', 'success');
+        navigate('/admin/dashboard', { replace: true });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('管理权限') || msg.includes('禁用')) {
+          addToast(msg, 'warning');
+        } else {
+          setSsoFailed(true);
+        }
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sso]);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -68,6 +96,11 @@ export function AdminLoginPage() {
         </div>
 
         <form onSubmit={submit} className="p-6 space-y-4">
+          {ssoFailed && (
+            <p className="text-xs" style={{ color: 'var(--color-warning)' }}>
+              主站登录已失效，请使用账号密码登录
+            </p>
+          )}
           <div>
             <label
               className="block text-sm mb-1.5"
