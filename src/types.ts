@@ -225,6 +225,75 @@ export interface TrendPoint {
   total: number;
 }
 
+// 管理仪表盘聚合（GET /chat/admin/dashboard 单端点首屏）
+export interface DashboardTrendPoint {
+  date: string;
+  count: number;
+}
+
+export interface DashboardTypeDist {
+  type: string;
+  count: number;
+}
+
+export interface DashboardPendingItem {
+  module: string;
+  id: number;
+  author: string;
+  summary: string;
+  time: string;
+}
+
+export interface DashboardActivityUser {
+  id: number;
+  username: string;
+  created_fmt: string;
+}
+
+export interface DashboardActivityMsg {
+  source: 'private' | 'group' | 'room' | string;
+  sender: string;
+  text: string;
+  time: string;
+}
+
+export interface DashboardData {
+  kpi: {
+    online: number;
+    today_messages: { total: number; private: number; group: number; room: number };
+    today_new_users: number;
+    today_active_groups: number;
+    today_active_rooms: number;
+    total_users: number;
+    total_rooms: number;
+    total_groups: number;
+    total_messages: number;
+  };
+  trends: {
+    msgs_7d: DashboardTrendPoint[];
+    msgs_30d: DashboardTrendPoint[];
+    users_7d: DashboardTrendPoint[];
+    users_30d: DashboardTrendPoint[];
+    type_dist: DashboardTypeDist[];
+  };
+  gov: {
+    pending_review: {
+      wall: number;
+      bottle: number;
+      moments: number;
+      items: DashboardPendingItem[];
+    };
+    reports: { unhandled: number; handled_today: number };
+    banned_users: { banned: number; restricted: number };
+  };
+  activity: {
+    new_users: DashboardActivityUser[];
+    recent_msgs: DashboardActivityMsg[];
+    admin_ops: unknown[];
+    admin_ops_available: boolean;
+  };
+}
+
 export interface AdminUser {
   id: number;
   username: string;

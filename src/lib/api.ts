@@ -38,6 +38,7 @@ import type {
   Moment,
   MomentComment,
   MomentSaveResult,
+  DashboardData,
 } from '../types';
 
 // 默认 API 基址：
@@ -770,6 +771,9 @@ export const adminApi = {
     from?: string;
     to?: string;
   }) => adminGet<TrendPoint[]>('/stats/trend', p),
+
+  /** 管理仪表盘聚合端点：一次返回三行布局（KPI/趋势分布/治理异常/活动流）全部数据，首屏单请求 */
+  dashboard: () => adminGet<DashboardData>('/dashboard'),
 
   // 用户
   users: (p: { page?: number; per_page?: number; keyword?: string; status?: string }) =>
