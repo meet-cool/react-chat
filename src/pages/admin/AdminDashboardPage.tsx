@@ -81,18 +81,51 @@ function StatCard({ label, value, sub, icon: Icon, tone }: StatCardProps) {
   );
 }
 
+type TrendRange = '7d' | '30d' | '180d' | '365d' | 'all' | 'custom';
+
+const RANGE_OPTIONS: { value: TrendRange; label: string }[] = [
+  { value: '7d', label: '近 7 天' },
+  { value: '30d', label: '1 个月' },
+  { value: '180d', label: '半年' },
+  { value: '365d', label: '1 年' },
+  { value: 'all', label: '总用量' },
+  { value: 'custom', label: '自定义' },
+];
+
+const TREND_TITLES: Record<TrendRange, string> = {
+  '7d': '近 7 日',
+  '30d': '近 1 个月',
+  '180d': '近半年',
+  '365d': '近 1 年',
+  all: '总用量',
+  custom: '自定义区间',
+};
+
+function fmtDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function defaultCustomFrom(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 29);
+  return fmtDate(d);
+}
+
 export function AdminDashboardPage() {
   const { addToast } = useApp();
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [range, setRange] = useState<TrendRange>('7d');
+  const [customFrom, setCustomFrom] = useState(defaultCustomFrom);
+  const [customTo, setCustomTo] = useState(() => fmtDate(new Date()));
 
-  const load = useCallback(async () => {
+  const loadStats = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, t] = await Promise.all([adminApi.stats(), adminApi.trend()]);
-      setStats(s);
-      setTrend(t);
+      setStats(await adminApi.stats());
     } catch (err) {
       addToast(err instanceof Error ? err.message : '加载失败', 'error');
     } finally {
@@ -100,9 +133,34 @@ export function AdminDashboardPage() {
     }
   }, [addToast]);
 
+  const loadTrend = useCallback(async () => {
+    setTrendLoading(true);
+    try {
+      const t =
+        range === 'custom'
+          ? await adminApi.trend({ range: 'custom', from: customFrom, to: customTo })
+          : await adminApi.trend({ range });
+      setTrend(t);
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : '加载失败', 'error');
+    } finally {
+      setTrendLoading(false);
+    }
+  }, [range, customFrom, customTo, addToast]);
+
   useEffect(() => {
-    load();
-  }, [load]);
+    loadStats();
+  }, [loadStats]);
+
+  // 切换周期 / 自定义区间时立即重拉趋势
+  useEffect(() => {
+    loadTrend();
+  }, [loadTrend]);
+
+  // 自定义区间跨度 > 3 年提示（后端截断到 3 年）
+  const customSpanDays =
+    customFrom && customTo ? Math.round((Date.parse(customTo) - Date.parse(customFrom)) / 86400000) : 0;
+  const customOverCap = range === 'custom' && customSpanDays > 1095;
 
   // 简易条形图高度
   const maxTotal = Math.max(1, ...trend.map((t) => t.total));
@@ -122,8 +180,15 @@ export function AdminDashboardPage() {
             平台核心数据一览
           </p>
         </div>
-        <button onClick={load} disabled={loading} className="btn btn-sm">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> 刷新
+        <button
+          onClick={() => {
+            loadStats();
+            loadTrend();
+          }}
+          disabled={loading || trendLoading}
+          className="btn btn-sm"
+        >
+          <RefreshCw size={14} className={loading || trendLoading ? 'animate-spin' : ''} /> 刷新
         </button>
       </div>
 
@@ -167,14 +232,14 @@ export function AdminDashboardPage() {
           border: '1px solid var(--color-border)',
         }}
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
             <TrendingUp size={18} style={{ color: 'var(--color-primary)' }} />
             <h2
               className="text-base font-semibold"
               style={{ color: 'var(--color-text)' }}
             >
-              近 7 日消息趋势
+              {TREND_TITLES[range]}消息趋势
             </h2>
           </div>
           <div className="flex items-center gap-3 text-[11px]">
@@ -198,6 +263,49 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
+        {/* 周期选择器 */}
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <div className="flex flex-wrap gap-1.5">
+            {RANGE_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                onClick={() => setRange(o.value)}
+                className={`btn btn-sm ${range === o.value ? 'btn-primary' : ''}`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          {range === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="text-sm"
+                style={{ width: 150 }}
+                aria-label="自定义开始日期"
+              />
+              <span style={{ color: 'var(--color-text-muted)' }}>~</span>
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="text-sm"
+                style={{ width: 150 }}
+                aria-label="自定义结束日期"
+              />
+              {customOverCap && (
+                <span className="text-[11px]" style={{ color: 'var(--color-warning)' }}>
+                  跨度超 3 年，已截断至前 3 年
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         {trend.length === 0 ? (
           <div
             className="py-12 text-center text-sm"
@@ -207,10 +315,15 @@ export function AdminDashboardPage() {
           </div>
         ) : (
           <div>
-            {/* 条形图 */}
+          <div className="overflow-x-auto">
+            {/* 条形图（桶多时横向滚动） */}
             <div
               className="grid gap-3 items-end"
-              style={{ gridTemplateColumns: `repeat(${trend.length}, minmax(0, 1fr))`, height: 200 }}
+              style={{
+                gridTemplateColumns: `repeat(${trend.length}, minmax(${trend.length > 15 ? 44 : 0}px, 1fr))`,
+                minWidth: trend.length > 15 ? trend.length * 48 : undefined,
+                height: 200,
+              }}
             >
               {trend.map((t) => {
                 const h1 = maxTotal ? (t.room / maxTotal) * 100 : 0;
@@ -253,6 +366,7 @@ export function AdminDashboardPage() {
                   </div>
                 );
               })}
+            </div>
             </div>
           </div>
         )}

@@ -717,7 +717,11 @@ function adminDelete<T>(path: string): Promise<T> {
 export const adminApi = {
   // 仪表盘
   stats: () => adminGet<AdminStats>('/stats'),
-  trend: () => adminGet<TrendPoint[]>('/stats/trend'),
+  trend: (p?: {
+    range?: '7d' | '30d' | '180d' | '365d' | 'all' | 'custom';
+    from?: string;
+    to?: string;
+  }) => adminGet<TrendPoint[]>('/stats/trend', p),
 
   // 用户
   users: (p: { page?: number; per_page?: number; keyword?: string; status?: string }) =>
