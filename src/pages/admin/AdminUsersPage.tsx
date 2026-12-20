@@ -8,6 +8,8 @@ import {
   ShieldOff,
   Ban,
   CheckCircle,
+  Archive,
+  ArchiveRestore,
   UserCog,
   X,
   Crown,
@@ -121,6 +123,32 @@ export function AdminUsersPage() {
     await setRoleOf(u, 'admin');
   };
 
+  // 归档 / 取消归档：二态切换（status 3 ⇄ 1，伪删除）。
+  // 归档前二次确认（confirm），归档用户登录/新私聊被后端 status!=1 拦截，
+  // 但已有私聊历史与最近列表仍可见。
+  const toggleArchive = async (u: AdminUser) => {
+    if (u.id === me?.id) {
+      addToast('不能归档自己', 'warning');
+      return;
+    }
+    if (u.role === 'super_admin' && !isSuperAdmin) {
+      addToast('无权限操作超级管理员', 'warning');
+      return;
+    }
+    const archiving = u.status !== 3;
+    if (archiving) {
+      const ok = await confirm('归档后该用户将从群聊/聊天室成员列表隐藏且无法登录，确定归档？');
+      if (!ok) return;
+    }
+    try {
+      await adminApi.updateUser(u.id, { status: archiving ? 3 : 1 });
+      addToast(archiving ? '已归档' : '已取消归档', 'success');
+      load();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : '操作失败', 'error');
+    }
+  };
+
   const roleLabel = (r: AdminUserRole) =>
     r === 'super_admin' ? '超级管理员' : r === 'admin' ? '管理员' : '普通用户';
 
@@ -194,6 +222,7 @@ export function AdminUsersPage() {
             <option value="">全部状态</option>
             <option value="1">正常</option>
             <option value="0">已禁用</option>
+            <option value="3">已归档</option>
           </select>
         </div>
       </div>
@@ -300,16 +329,26 @@ export function AdminUsersPage() {
                               color: 'var(--color-success)',
                               border: '1px solid var(--color-success-light)',
                             }
-                          : {
-                              background: 'var(--color-error-bg)',
-                              color: 'var(--color-error)',
-                              border: '1px solid var(--color-error-light)',
-                            }
+                          : u.status === 3
+                            ? {
+                                background: 'var(--color-info-bg)',
+                                color: 'var(--color-info)',
+                                border: '1px solid var(--color-info-light)',
+                              }
+                            : {
+                                background: 'var(--color-error-bg)',
+                                color: 'var(--color-error)',
+                                border: '1px solid var(--color-error-light)',
+                              }
                       }
                     >
                       {u.status === 1 ? (
                         <>
                           <CheckCircle size={11} /> 正常
+                        </>
+                      ) : u.status === 3 ? (
+                        <>
+                          <Archive size={11} /> 已归档
                         </>
                       ) : (
                         <>
@@ -362,16 +401,30 @@ export function AdminUsersPage() {
                           />
                         </button>
                       )}
+                      {u.status !== 3 && (
+                        <button
+                          className="btn btn-sm"
+                          title={u.status === 1 ? '禁用' : '启用'}
+                          disabled={u.id === me?.id || (u.role === 'super_admin' && !isSuperAdmin)}
+                          onClick={() => setStatusOf(u, u.status !== 1)}
+                        >
+                          {u.status === 1 ? (
+                            <Ban size={13} style={{ color: 'var(--color-error)' }} />
+                          ) : (
+                            <CheckCircle size={13} style={{ color: 'var(--color-success)' }} />
+                          )}
+                        </button>
+                      )}
                       <button
                         className="btn btn-sm"
-                        title={u.status === 1 ? '禁用' : '启用'}
+                        title={u.status === 3 ? '取消归档' : '归档'}
                         disabled={u.id === me?.id || (u.role === 'super_admin' && !isSuperAdmin)}
-                        onClick={() => setStatusOf(u, u.status !== 1)}
+                        onClick={() => toggleArchive(u)}
                       >
-                        {u.status === 1 ? (
-                          <Ban size={13} style={{ color: 'var(--color-error)' }} />
+                        {u.status === 3 ? (
+                          <ArchiveRestore size={13} style={{ color: 'var(--color-success)' }} />
                         ) : (
-                          <CheckCircle size={13} style={{ color: 'var(--color-success)' }} />
+                          <Archive size={13} style={{ color: 'var(--color-warning)' }} />
                         )}
                       </button>
                     </div>
