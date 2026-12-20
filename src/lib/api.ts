@@ -1379,3 +1379,24 @@ export const installApi = {
   run: (payload: InstallRunPayload) =>
     installRequest<InstallRunData>('/install/run', 'POST', payload),
 };
+
+// ============================================================
+// 最近列表自定义排序 API（需登录；后端全量覆盖保存到 conv_sort 表）
+// conv_key 行键约定：房间 `r:<room_id>` / 私聊 `p:<peer_uid>`（与前端合并键一致）
+// ============================================================
+
+/** 后端返回的已保存顺序行 */
+export interface ConvSortItem {
+  conv_key: string;
+  sort_pos: number;
+}
+
+export const convSortApi = {
+  /** 读取当前用户已保存的「最近」列表顺序（无则空数组） */
+  convSortGet: () =>
+    get<{ items: ConvSortItem[] }>('/chat/conv-sort'),
+
+  /** 全量覆盖保存顺序（items = 当前展示顺序的 conv_key 序列；空数组=清空回默认顺序） */
+  convSortPost: (items: string[]) =>
+    post<null>('/chat/conv-sort', { items }),
+};
