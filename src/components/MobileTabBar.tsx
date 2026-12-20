@@ -16,6 +16,7 @@ import {
   Puzzle,
   GraduationCap,
   User,
+  Megaphone,
 } from 'lucide-react';
 import type { SidebarCategory } from './chat-types';
 
@@ -62,6 +63,7 @@ export interface MobileTabBarProps {
   onNavigateToPoints: () => void;
   onNavigateToAi: () => void;
   onNavigateToPlugins: () => void;
+  onNavigateToNews: () => void;
   onNavigateToEnglish: () => void;
   onNewRoom: () => void;
   onNavigateToProfile: () => void;
@@ -124,7 +126,7 @@ function TabButton({
 interface MoreItem {
   key:
     | 'confession' | 'bottle' | 'moments' | 'points'
-    | 'ai' | 'plugins' | 'english' | 'newRoom'
+    | 'ai' | 'plugins' | 'news' | 'english' | 'newRoom'
     | 'profile' | 'settings' | 'guide' | 'logout';
   label: string;
   icon: typeof Heart;
@@ -138,6 +140,7 @@ const MORE_ITEMS: MoreItem[] = [
   { key: 'points', label: '积分中心', icon: Star },
   { key: 'ai', label: 'AI 广场', icon: Sparkles },
   { key: 'plugins', label: '插件市场', icon: Puzzle },
+  { key: 'news', label: '公告', icon: Megaphone },
   { key: 'english', label: '英语学习', icon: GraduationCap },
   { key: 'newRoom', label: '新建聊天室', icon: PlusCircle },
   { key: 'profile', label: '个人主页', icon: User },
@@ -172,6 +175,7 @@ export function MobileTabBar({
   onNavigateToPoints,
   onNavigateToAi,
   onNavigateToPlugins,
+  onNavigateToNews,
   onNavigateToEnglish,
   onNewRoom,
   onNavigateToProfile,
@@ -187,6 +191,7 @@ export function MobileTabBar({
     points: onNavigateToPoints,
     ai: onNavigateToAi,
     plugins: onNavigateToPlugins,
+    news: onNavigateToNews,
     english: onNavigateToEnglish,
     newRoom: onNewRoom,
     profile: onNavigateToProfile,

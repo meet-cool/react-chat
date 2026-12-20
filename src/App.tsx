@@ -23,6 +23,7 @@ import { AdminAiPage } from './pages/admin/AdminAiPage';
 import { AdminNoticePage } from './pages/admin/AdminNoticePage';
 import { AdminPluginsPage } from './pages/admin/AdminPluginsPage';
 import { AdminPluginInstallPage } from './pages/admin/AdminPluginInstallPage';
+import { AdminArticlesPage } from './pages/admin/AdminArticlesPage';
 import { PortalPage } from './pages/PortalPage';
 import { ConfessionWall } from './pages/ConfessionWall';
 import { ConfessionPost } from './pages/ConfessionPost';
@@ -33,6 +34,7 @@ import { ConfessionMine } from './pages/ConfessionMine';
 import { ConfessionWallBoard } from './pages/ConfessionWallBoard';
 import { AiPanelPage } from './pages/AiPanelPage';
 import { BottlePage } from './pages/BottlePage';
+import { NewsPage } from './pages/NewsPage';
 import { PluginMarketPage } from './pages/PluginMarketPage';
 import { SudokuPage } from './pages/games/SudokuPage';
 import { MemoryCardsPage } from './pages/games/MemoryCardsPage';
@@ -181,6 +183,10 @@ function AppContent({ user, setUser }: { user: UserInfo | null; setUser: (u: Use
             element={<BottlePage />}
           />
 
+          {/* 官方文章/公告 - 允许访客浏览（列表 + 详情深链） */}
+          <Route path="/news" element={<NewsPage />} />
+          <Route path="/news/:id" element={<NewsPage />} />
+
           {/* 积分中心 - 需登录 */}
           <Route
             path="/points"
@@ -227,6 +233,7 @@ function AppContent({ user, setUser }: { user: UserInfo | null; setUser: (u: Use
             <Route path="notice" element={<AdminNoticePage />} />
             <Route path="plugins" element={<AdminPluginsPage />} />
             <Route path="plugins/install" element={<AdminPluginInstallPage />} />
+            <Route path="articles" element={<AdminArticlesPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

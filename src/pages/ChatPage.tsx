@@ -365,6 +365,7 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
     else if (k === 'points') navigate('/points');
     else if (k === 'extensions') navigate('/ai');
     else if (k === 'plugins') navigate('/plugins');
+    else if (k === 'news') navigate('/news');
     else if (k === 'moments') navigate('/moments');
     else if (k === 'english') navigate('/english');
     else {
@@ -912,6 +913,7 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
           onNavigateToPoints={() => navigate('/points')}
           onNavigateToAi={() => navigate('/ai')}
           onNavigateToPlugins={() => navigate('/plugins')}
+          onNavigateToNews={() => navigate('/news')}
           onNavigateToEnglish={() => navigate('/english')}
           onNewRoom={() => setShowCreateModal(true)}
           onNavigateToProfile={() => navigate(`/profile/${encodeURIComponent(currentUser.username || '')}`)}
