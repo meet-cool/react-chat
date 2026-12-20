@@ -10,11 +10,12 @@ const htmlBypass = (req: { headers: { accept?: string } }) => {
   }
 };
 
-// 后端入口：当前用单实例 http://127.0.0.1:8000（_restart_backend.ps1 的 backend.pid 方式）。
-// 注意：必须用 127.0.0.1 而非 localhost——Windows 下 Node 把 localhost 解析为 IPv6 ::1，
-// 而 php -S 0.0.0.0:8000 只监听 IPv4，用 localhost 会 ECONNREFUSED（代理 500）。
-// Nginx :8080 多 worker 栈（start-nginx-stack.ps1）待 agent-3 收尾验证后再切。
-const backendTarget = 'http://127.0.0.1:8000';
+// 后端入口：Nginx :8080 多 worker 栈（start-nginx-stack.ps1，upstream 轮询 127.0.0.1:8001-8004）。
+// 必须用 127.0.0.1 而非 localhost——Windows 下 Node 把 localhost 解析为 IPv6 ::1，
+// 用 localhost 会 ECONNREFUSED（代理 500）。
+// 实测：5 个并行 /chat/health 单实例 8000 串行 18.6s → 走 8080（4 worker）1.4s，
+// 且长轮询 poll?timeout=20 只占 1 个 worker，不再堵死全部请求。
+const backendTarget = 'http://127.0.0.1:8080';
 
 export default defineConfig({
   plugins: [react()],
