@@ -129,68 +129,72 @@ export function MessageInput({ onSend, disabled, sending, insertTextRef, replyTo
         </button>
         {mode === 'bbcode' && <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>支持 [b][i][u][color=红][url][img][quote][code] 等标签</span>}
       </div>
-      <div className="flex items-end gap-2">
-        <button onClick={() => setShowEmoji((s) => !s)} className="btn flex-shrink-0" style={{ minHeight: 44, minWidth: 44 }} title="表情" type="button">
-          <Smile size={18} />
-        </button>
-        <button
-          onClick={() => { if (!disabled) setShowMeme((s) => !s); }}
-          className="btn flex-shrink-0"
-          style={{ minHeight: 44, minWidth: 44 }}
-          title="表情包"
-          type="button"
-          disabled={disabled}
-        >
-          <Images size={18} />
-        </button>
-        {onDice && (
-          <button
-            onClick={rollDice}
-            className="btn flex-shrink-0"
-            style={{ minHeight: 44, minWidth: 44, opacity: sending ? 0.6 : 1 }}
-            title="摇骰子"
-            type="button"
-            disabled={disabled || sending}
-          >
-            <Dices size={18} />
+      <div className="flex flex-col items-stretch gap-2 md:flex-row md:items-end">
+        <div className="flex items-end gap-2 md:flex-shrink-0">
+          <button onClick={() => setShowEmoji((s) => !s)} className="btn flex-shrink-0" style={{ minHeight: 44, minWidth: 44 }} title="表情" type="button">
+            <Smile size={18} />
           </button>
-        )}
-        {showEmoji && (
-          <div className="absolute z-50" style={{ bottom: 72, left: 12 }}>
-            <EmojiPicker onPick={insertEmoji} onClose={() => setShowEmoji(false)} />
-          </div>
-        )}
-        {showMeme && (
-          <div className="absolute z-50" style={{ bottom: 72, left: 60 }}>
-            <MemePicker
-              keyword=""
-              onPick={(url) => {
-                // 表情包点击后直接作为一条 bbcode 消息发送（不再插入输入框等待手动发）。
-                // [img]url[/img] 以 type='bbcode' 发送，前端渲染成 <img>（no-referrer 防盗链）。
-                if (!disabled) {
-                  void onSend(`[img]${url}[/img]`, 'bbcode');
-                  setShowMeme(false);
-                }
-              }}
-              onClose={() => setShowMeme(false)}
-            />
-          </div>
-        )}
-        <textarea
-          ref={textareaRef}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={compact ? '输入消息…' : (mode === 'bbcode' ? '输入 BBCode 消息…（Enter 发送，Shift+Enter 换行）' : '输入消息…（Enter 发送，Shift+Enter 换行）')}
-          rows={1}
-          disabled={disabled}
-          className="flex-1 resize-none"
-          style={{ minHeight: 44, maxHeight: 160 }}
-        />
-        <button onClick={handleSend} disabled={disabled || !content.trim() || sending} className="btn btn-primary" style={{ minHeight: 44 }}>
-          {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-          发送
-        </button>
+          <button
+            onClick={() => { if (!disabled) setShowMeme((s) => !s); }}
+            className="btn flex-shrink-0"
+            style={{ minHeight: 44, minWidth: 44 }}
+            title="表情包"
+            type="button"
+            disabled={disabled}
+          >
+            <Images size={18} />
+          </button>
+          {onDice && (
+            <button
+              onClick={rollDice}
+              className="btn flex-shrink-0"
+              style={{ minHeight: 44, minWidth: 44, opacity: sending ? 0.6 : 1 }}
+              title="摇骰子"
+              type="button"
+              disabled={disabled || sending}
+            >
+              <Dices size={18} />
+            </button>
+          )}
+          {showEmoji && (
+            <div className="absolute z-50" style={{ bottom: 72, left: 12 }}>
+              <EmojiPicker onPick={insertEmoji} onClose={() => setShowEmoji(false)} />
+            </div>
+          )}
+          {showMeme && (
+            <div className="absolute z-50" style={{ bottom: 72, left: 60 }}>
+              <MemePicker
+                keyword=""
+                onPick={(url) => {
+                  // 表情包点击后直接作为一条 bbcode 消息发送（不再插入输入框等待手动发）。
+                  // [img]url[/img] 以 type='bbcode' 发送，前端渲染成 <img>（no-referrer 防盗链）。
+                  if (!disabled) {
+                    void onSend(`[img]${url}[/img]`, 'bbcode');
+                    setShowMeme(false);
+                  }
+                }}
+                onClose={() => setShowMeme(false)}
+              />
+            </div>
+          )}
+        </div>
+        <div className="flex items-end gap-2 flex-1 min-w-0">
+          <textarea
+            ref={textareaRef}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={compact ? '输入消息…' : (mode === 'bbcode' ? '输入 BBCode 消息…（Enter 发送，Shift+Enter 换行）' : '输入消息…（Enter 发送，Shift+Enter 换行）')}
+            rows={1}
+            disabled={disabled}
+            className="flex-1 min-w-0 resize-none"
+            style={{ minHeight: 44, maxHeight: 160 }}
+          />
+          <button onClick={handleSend} disabled={disabled || !content.trim() || sending} className="btn btn-primary flex-shrink-0" style={{ minHeight: 44 }}>
+            {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            发送
+          </button>
+        </div>
       </div>
     </div>
   );
