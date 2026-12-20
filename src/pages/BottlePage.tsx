@@ -162,13 +162,13 @@ export function BottlePage() {
   const isSelf = (userId: number) => currentUser?.id === userId;
 
   return (
-    <div className="flex flex-col h-full" style={{ background: 'var(--color-bg-page)' }}>
+    <div className="flex flex-col min-h-screen" style={{ background: 'var(--color-bg-page)' }}>
       {/* 头部 */}
       <div
         className="px-4 py-3 border-b flex items-center gap-3"
         style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}
       >
-        <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost" style={{ minWidth: 36 }}>
+        <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost min-w-9">
           <ArrowLeft size={14} />
         </button>
         <div className="flex-1 min-w-0">
@@ -185,8 +185,7 @@ export function BottlePage() {
             <>
               <button
                 onClick={() => setShowForm(!showForm)}
-                className="btn btn-primary btn-sm"
-                style={{ minHeight: 36 }}
+                className="btn btn-primary btn-sm h-9"
               >
                 <SendHorizonal size={14} />
                 {showForm ? '收起' : '扔瓶子'}
@@ -194,8 +193,7 @@ export function BottlePage() {
               <button
                 onClick={handlePick}
                 disabled={picking}
-                className="btn btn-sm"
-                style={{ minHeight: 36 }}
+                className="btn btn-sm h-9"
               >
                 <RotateCcw size={14} />
                 {picking ? '捡拾中...' : '捡瓶子'}
@@ -207,8 +205,7 @@ export function BottlePage() {
                 addToast('请先登录后再使用漂流瓶', 'warning');
                 navigate('/login');
               }}
-              className="btn btn-sm"
-              style={{ minHeight: 36 }}
+              className="btn btn-sm h-9"
             >
               <SendHorizonal size={14} />
               登录后体验
@@ -260,7 +257,6 @@ export function BottlePage() {
                 onClick={handleThrow}
                 disabled={submitting || !formContent.trim()}
                 className="btn btn-primary btn-sm"
-                style={{ minHeight: 32 }}
               >
                 {submitting ? '扔出中...' : '扔出'}
               </button>
@@ -366,7 +362,6 @@ export function BottlePage() {
                 onClick={() => handleReply(picked.id)}
                 disabled={replying || !replyText.trim()}
                 className="btn btn-primary btn-sm"
-                style={{ minHeight: 32 }}
               >
                 <SendHorizonal size={14} />
               </button>
@@ -377,18 +372,18 @@ export function BottlePage() {
 
       {/* 我的瓶子列表 */}
       {isLogged && (
-      <div className="flex-1 overflow-y-auto px-3 pb-3">
+      <div className="flex-1 overflow-y-auto px-3 pb-3 flex flex-col">
         <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
           我的瓶子 ({myBottles.length})
         </h2>
         {myBottles.length === 0 ? (
           <div
-            className="flex flex-col items-center justify-center py-12 gap-3"
+            className="flex flex-1 flex-col items-center justify-center py-12 gap-3"
             style={{ color: 'var(--color-text-muted)' }}
           >
             <SendHorizonal size={40} opacity={0.4} />
             <p className="text-sm">还没有扔过瓶子</p>
-            <button onClick={() => setShowForm(true)} className="btn btn-sm">
+            <button onClick={() => setShowForm(true)} className="btn btn-primary btn-sm">
               <SendHorizonal size={14} /> 扔一个
             </button>
           </div>
