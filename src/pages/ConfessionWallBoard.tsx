@@ -109,11 +109,22 @@ export function ConfessionWallBoard() {
     }
   };
 
+  // 默认目标格：row-major 第一个空格（跳过 occupiedKeys 已占用格），全满回退 (0,0)
+  const firstEmptyCell = () => {
+    for (let r = 0; r < gridRows; r += 1) {
+      for (let c = 0; c < gridCols; c += 1) {
+        if (!occupiedKeys.has(`${r},${c}`)) return { r, c };
+      }
+    }
+    return { r: 0, c: 0 };
+  };
+
   const openPlaceModal = (confession: Confession) => {
     placedCellRef.current = null;
     setSelectedConfession(confession);
-    setSelectedRow(0);
-    setSelectedCol(0);
+    const target = firstEmptyCell();
+    setSelectedRow(target.r);
+    setSelectedCol(target.c);
     setPlaceBgType('solid');
     setPlaceBgColor('#FFFFFF');
     setPlaceBgSvg('');
@@ -362,7 +373,9 @@ export function ConfessionWallBoard() {
               </p>
               <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
                 {selectedConfession.target_name && `→ ${selectedConfession.target_name}`} · {selectedConfession.like_count} 喜欢
-                {placedCellRef.current && <span style={{ color: 'var(--color-primary)', marginLeft: 8 }}>→ 第{placedCellRef.current.r + 1}行 第{placedCellRef.current.c + 1}列</span>}
+                <span style={{ color: 'var(--color-primary)', marginLeft: 8 }}>
+                  → 目标格 第{(placedCellRef.current?.r ?? selectedRow) + 1}行 第{(placedCellRef.current?.c ?? selectedCol) + 1}列
+                </span>
               </p>
             </div>
             )}
