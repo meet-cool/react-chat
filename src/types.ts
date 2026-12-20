@@ -165,6 +165,7 @@ export interface Conversation {
   other_avatar: string;
   other_online: boolean;
   last_message: string;
+  last_message_id?: number;
   last_message_time: number;
   last_message_fmt: string;
   unread: number;

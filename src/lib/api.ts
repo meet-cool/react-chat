@@ -408,6 +408,18 @@ export const conversationApi = {
       { timeoutMs: 40000, signal },
     ),
 
+  /** 全局私聊长轮询：一次拉取我参与的所有会话中 id > lastId 的新消息（增量游标，单次 ≤50 条，
+   *  超出部分下一轮继续拉）。后端挂起最长 20s，有新消息立即返回；前端拿到响应立即发起下一轮 */
+  pollAll: (lastId: number, signal?: AbortSignal) =>
+    get<{ last_id: number; messages: PrivateMessage[]; waited: number; timeout?: boolean }>(
+      `/chat/conversations/poll-all?last_id=${lastId}&timeout=20`,
+      { timeoutMs: 40000, signal },
+    ),
+
+  /** 标记会话已读：清未读徽标（后端持久化已读游标，列表刷新后未读不复活） */
+  markRead: (convId: number) =>
+    post<{ marked: number }>(`/chat/conversations/${convId}/read`),
+
   send: (convId: number, data: { content: string; type: string; reply_to?: number }) =>
     post<PrivateMessage>(`/chat/conversations/${convId}/messages`, data),
 

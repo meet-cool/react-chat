@@ -19,8 +19,8 @@ import {
 import type { Conversation, PrivateMessage, MessageReaction } from '../types';
 import { conversationApi } from '../lib/api';
 import { mergeNewMessages } from '../lib/useChatRooms';
-import { useLongPolling, type LongPollContext } from '../lib/useLongPolling';
 import { playMessageSound } from '../lib/sound';
+import { notifyInApp, previewOf } from '../lib/notify';
 import { Avatar } from './Avatar';
 import { DiceIcon } from './DiceIcon';
 import { useApp } from '../lib/AppContext';
@@ -39,9 +39,24 @@ interface PrivateChatViewProps {
   onBack?: () => void;
   onMessageSent?: () => void;
   currentUserId: number;
+  /** ChatPage 全局私聊轮询（poll-all）推下来的打开会话新消息批次（seq 递增触发合并） */
+  liveMsgs?: { msgs: PrivateMessage[]; seq: number };
+  /** ChatPage 维护的会话列表（全局轮询即时更新徽标/预览）：优先用作转发弹窗数据源 */
+  listConversations?: Conversation[];
+  /** 上报当前打开的私聊会话 id（null=无）：ChatPage 据此清未读徽标并持久化已读 */
+  onOpenConvIdChange?: (id: number | null) => void;
 }
 
-export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBack, onMessageSent, currentUserId }: PrivateChatViewProps) {
+export function PrivateChatView({
+  targetUserId,
+  activeConv: propActiveConv,
+  onBack,
+  onMessageSent,
+  currentUserId,
+  liveMsgs,
+  listConversations,
+  onOpenConvIdChange,
+}: PrivateChatViewProps) {
   const { addToast } = useApp();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -67,7 +82,6 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
   // 消息滚动容器与近底状态（距底 <160px 才自动滚底）
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
-  const listPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 会话列表加载竞态守卫（多次触发 loadConversations 时丢弃旧结果）
@@ -128,23 +142,17 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
     }
   }, [addToast]);
 
-  // 增量拉取新消息（顺序阻塞式 Long Polling，替代原 3s 固定间隔 setInterval）
-  // 使用后端 20s 挂起 poll 端点（GET /chat/conversations/:id/poll）替代 after_id 立即返回的
-  // messages 端点：空闲时约 21s 一次请求（此前为 ~1 次/秒），且切换会话/卸载时经
-  // ctx.signal 取消在途请求（避免挂起中的 20s 请求继续占后端 worker）
-  // pollFn / onMessage 以 ref 持有最新闭包，保证 hook 传入稳定引用
-  const pollFnRef = useRef<(ctx: LongPollContext) => Promise<PrivateMessage[]>>(async () => {
-    if (!activeConv) return [];
-    const data = await conversationApi.poll(activeConv.id, lastMsgIdRef.current);
-    return data.message ? [data.message] : [];
-  });
-  const onMsgRef = useRef<(payload: PrivateMessage[], ctx: LongPollContext) => void>(() => {});
-  pollFnRef.current = async (ctx) => {
-    if (!activeConv) return [];
-    const data = await conversationApi.poll(activeConv.id, lastMsgIdRef.current, ctx.signal);
-    return data.message ? [data.message] : [];
-  };
-  onMsgRef.current = (list) => {
+  // 打开会话的新消息由 ChatPage 的全局私聊轮询（poll-all：一次拉全所有会话所有用户消息，
+  // 后端 20s 挂起 + 用户级 GET_LOCK 唤醒）统一推下来，这里只负责气泡化 + 响铃（按 id 去重，
+  // 与旧单会话 poll 的合并逻辑一致）。
+  const appliedLiveSeqRef = useRef(0);
+  useEffect(() => {
+    if (!liveMsgs || liveMsgs.seq === 0 || liveMsgs.seq <= appliedLiveSeqRef.current) return;
+    appliedLiveSeqRef.current = liveMsgs.seq;
+    const convId = activeConvRef.current?.id;
+    if (!convId) return;
+    // 只取本会话的批次（用户恰好切走时防止旧会话批次混进新会话气泡）
+    const list = liveMsgs.msgs.filter((m) => m.conversation_id === convId);
     if (list.length === 0) return;
     // 游标推进到本轮最大 id（被签名去重过滤的行同样是库里真实存在的 id，也要推进）
     lastMsgIdRef.current = Math.max(lastMsgIdRef.current, ...list.map((m) => m.id));
@@ -155,18 +163,35 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
     });
     // 提示音：仅「真正新于基线 且 对方发送」的消息才响（进入时拉取的历史不响；
     // 自己发的不响）。响铃后把基线推进到最新，后续只响更新的消息。
-    const hasGenuineNew = list.some((m) => m.sender_id !== currentUserId && m.id > baselineMsgIdRef.current);
-    if (hasGenuineNew) {
+    const genuine = list.filter((m) => m.sender_id !== currentUserId && m.id > baselineMsgIdRef.current);
+    if (genuine.length > 0) {
       baselineMsgIdRef.current = list.reduce((mx, m) => Math.max(mx, m.id), baselineMsgIdRef.current);
       playMessageSound();
+      // 页面内兜底系统通知：仅后台标签页且未被 SW 控制时弹（notifyInApp 内含全部守卫）；
+      // 与 SW push / 后台扫描层共享同一 tag 与去重注册表，同一条消息不会双弹
+      const latest = genuine.reduce((a, b) => (a.id > b.id ? a : b));
+      notifyInApp(
+        'private',
+        activeConv?.other_id ?? 0,
+        latest.id,
+        activeConv?.other_username || '新消息',
+        previewOf(latest.type, latest.content)
+      );
     }
-  };
+  }, [liveMsgs, currentUserId]);
 
-  useLongPolling<PrivateMessage[]>({
-    pollFn: (ctx) => pollFnRef.current(ctx),
-    deps: [activeConv?.id],
-    onMessage: (payload, ctx) => onMsgRef.current(payload, ctx),
-  });
+  // 上报当前打开的会话 id 给 ChatPage（清未读徽标 + 持久化已读）；卸载时上报 null，
+  // 避免切走后会话徽标仍被旧 id 压制
+  const onOpenConvIdChangeRef = useRef(onOpenConvIdChange);
+  onOpenConvIdChangeRef.current = onOpenConvIdChange;
+  useEffect(() => {
+    onOpenConvIdChangeRef.current?.(activeConv?.id ?? null);
+  }, [activeConv?.id]);
+  useEffect(() => {
+    return () => {
+      onOpenConvIdChangeRef.current?.(null);
+    };
+  }, []);
 
   // 初始化
   useEffect(() => {
@@ -219,12 +244,8 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
     return () => { cancelled = true; };
   }, [targetUserId, loadConversations, loadMessages, addToast, onBack]);
 
-  // 轮询当前会话新消息
-  // 定期刷新会话列表
-  useEffect(() => {
-    listPollRef.current = setInterval(loadConversations, 10000);
-    return () => { if (listPollRef.current) clearInterval(listPollRef.current); };
-  }, [loadConversations]);
+  // 会话列表刷新与未读徽标更新已上移到 ChatPage：全局 poll-all 即时更新 + 30s 兜底刷新，
+  // 本组件保留 mount/create 后的本地加载（转发弹窗兜底数据源）
 
   // 自动滚动：仅当用户停留在近底位置时才滚底，避免打断向上翻阅
   // 首次加载用 auto（瞬时）：smooth 动画会被后加载的图片/布局变化打断，停在列表中间
@@ -722,7 +743,7 @@ export function PrivateChatView({ targetUserId, activeConv: propActiveConv, onBa
       <ForwardDialog
         open={!!forwardMsg}
         rooms={[]}
-        conversations={conversations}
+        conversations={listConversations ?? conversations}
         onClose={() => setForwardMsg(null)}
         onForward={handleConfirmForward}
         forwarding={forwarding}

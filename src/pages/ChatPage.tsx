@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   LogOut,
   MessagesSquare,
@@ -7,8 +7,8 @@ import {
   ArrowLeft,
   Bell,
 } from 'lucide-react';
-import type { UserInfo, Conversation, GroupInfo, ChatMessage } from '../types';
-import { clearToken, conversationApi, socialApi, messageApi } from '../lib/api';
+import type { UserInfo, Conversation, GroupInfo, ChatMessage, PrivateMessage } from '../types';
+import { clearToken, conversationApi, socialApi, messageApi, groupApi } from '../lib/api';
 import { useApp } from '../lib/AppContext';
 import { Avatar } from '../components/Avatar';
 import { ChatSidebarNav } from '../components/ChatSidebarNav';
@@ -25,6 +25,7 @@ import { ForwardDialog } from '../components/ForwardDialog';
 import { ReportDialog } from '../components/ReportDialog';
 import type { SidebarCategory } from '../components/chat-types';
 import { useChatRooms } from '../lib/useChatRooms';
+import { useLongPolling, type LongPollContext } from '../lib/useLongPolling';
 import { useMobileView, type MobileView } from '../lib/useMobileView';
 import type { NotificationItem } from '../lib/api';
 import { MobileTabBar, type MobileTab } from '../components/MobileTabBar';
@@ -78,6 +79,94 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
   const [forwarding, setForwarding] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+
+  // ===== 全局私聊轮询：一次拉全所有会话的新消息（取代旧「只轮询选中会话」），
+  //  左侧列表徽标/预览即时更新，点开会话时清未读（handleOpenConvIdChange 持久化） =====
+  const privLastIdRef = useRef(0); // 全局消息游标：已见的最大消息 id（跨会话共享）
+  const openConvIdRef = useRef<number | null>(null); // 当前打开的私聊会话（PrivateChatView 上报）
+  const conversationsRef = useRef<Conversation[]>([]);
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+  const [livePrivBatch, setLivePrivBatch] = useState<{ msgs: PrivateMessage[]; seq: number }>({
+    msgs: [],
+    seq: 0,
+  });
+  const livePrivSeqRef = useRef(0);
+
+  // 刷新会话列表，并用列表里的 last_message_id 播种/推进全局轮询游标
+  const refreshConversations = useCallback(() => {
+    return conversationApi
+      .list()
+      .then((list) => {
+        const mx = list.reduce((acc, c) => Math.max(acc, c.last_message_id ?? 0), 0);
+        privLastIdRef.current = Math.max(privLastIdRef.current, mx);
+        setConversations(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  // 点开会话（所有入口经 PrivateChatView 上报）：立即清本地徽标 + 后端持久化已读，
+  // 保证 30s 列表刷新后未读不「复活」
+  const handleOpenConvIdChange = useCallback((id: number | null) => {
+    openConvIdRef.current = id;
+    if (id) {
+      setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
+      conversationApi.markRead(id).catch(() => {});
+    }
+  }, []);
+
+  const privPollFnRef = useRef<(ctx: LongPollContext) => Promise<PrivateMessage[]>>(async () => []);
+  const privOnMsgRef = useRef<(list: PrivateMessage[]) => void>(() => {});
+  privPollFnRef.current = async (ctx) => {
+    if (!privLastIdRef.current) return []; // 列表未加载（游标未播种）：1s 节流空转，不发请求
+    const data = await conversationApi.pollAll(privLastIdRef.current, ctx.signal);
+    return data.messages ?? [];
+  };
+  privOnMsgRef.current = (list) => {
+    if (list.length === 0) return;
+    // 推进全局游标到本轮最大 id（按 id 去重，不漏不重）
+    privLastIdRef.current = Math.max(privLastIdRef.current, ...list.map((m) => m.id));
+    const openId = openConvIdRef.current;
+    // 打开会话的新消息：推进给 PrivateChatView 追加气泡（视图内按 id 去重 + 响铃）
+    if (openId) {
+      const forView = list.filter((m) => m.conversation_id === openId);
+      if (forView.length > 0) {
+        livePrivSeqRef.current += 1;
+        setLivePrivBatch({ msgs: forView, seq: livePrivSeqRef.current });
+      }
+      // 打开中的会话收到的对方消息直接持久化已读，防止徽标刷新后复活
+      if (list.some((m) => m.conversation_id === openId && m.sender_id !== currentUser.id)) {
+        conversationApi.markRead(openId).catch(() => {});
+      }
+    }
+    // 左侧会话列表：预览 / 时间即时更新；未读徽标 —— 打开中的会话恒 0，
+    // 其余会话每条对方新消息 +1（自己发的不计）
+    setConversations((prev) =>
+      prev.map((c) => {
+        const batch = list.filter((m) => m.conversation_id === c.id);
+        if (batch.length === 0) return c;
+        const latest = batch[batch.length - 1];
+        const fromOther = batch.filter((m) => m.sender_id !== currentUser.id).length;
+        return {
+          ...c,
+          last_message: latest.content,
+          last_message_time: latest.create_time,
+          last_message_fmt: latest.create_time_fmt,
+          unread: c.id === openId ? 0 : (c.unread ?? 0) + fromOther,
+        };
+      }),
+    );
+    // 批次里出现列表中没有的会话（对方刚创建的新会话）：刷新一次补全行
+    if (list.some((m) => !conversationsRef.current.some((c) => c.id === m.conversation_id))) {
+      refreshConversations();
+    }
+  };
+  useLongPolling<PrivateMessage[]>({
+    pollFn: (ctx) => privPollFnRef.current(ctx),
+    deps: [],
+    onMessage: (list) => privOnMsgRef.current(list),
+  });
 
   // 弹窗状态
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -199,6 +288,18 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
     if (isMobile) setMobileView('private');
   }, [isMobile, chat, setMobileView]);
 
+  // 点开会话（侧栏「最近」列表入口）：进入 + 立即清未读徽标（已读持久化走 PrivateChatView
+  // 上报的 handleOpenConvIdChange，此处只做视图切换）
+  const openPrivateConv = useCallback((conv: Conversation) => {
+    setShowPrivate(false);
+    setPrivateTarget(null);
+    chat.setActiveRoom(null);
+    setActiveGroup(null);
+    setActiveConv(conv);
+    setMobileSidebar(null);
+    if (isMobile) setMobileView('private');
+  }, [isMobile, chat, setMobileView]);
+
   const handleClearPrivateTarget = useCallback(() => {
     setPrivateTarget(null);
   }, []);
@@ -244,19 +345,19 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
 
   // 定期刷新
   useEffect(() => {
-    conversationApi.list().then(setConversations).catch(() => {});
+    refreshConversations();
     refreshUnread();
-  }, [refreshUnread]);
+  }, [refreshConversations, refreshUnread]);
 
   useEffect(() => {
     const t = setInterval(() => {
       chat.loadRooms();
-      conversationApi.list().then(setConversations).catch(() => {});
+      refreshConversations();
       if (chat.activeRoom) chat.loadMembers(chat.activeRoom.id);
       refreshUnread();
     }, REFRESH_INTERVAL);
     return () => clearInterval(t);
-  }, [chat, refreshUnread]);
+  }, [chat, refreshConversations, refreshUnread]);
 
   const handleSidebarClick = useCallback((k: SidebarCategory) => {
     if (k === 'confession') navigate('/confessions');
@@ -290,6 +391,54 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
     handleMention, handleReact, handleReply,
     insertTextRef,
   } = chat;
+
+  // PWA 系统通知深链：点击 SW 通知后页面落到 /chat?user|room|group=<id>，
+  // 消费参数打开对应会话，随后清参（replace）防止回退重复触发。
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const userId = searchParams.get('user');
+    const roomId = searchParams.get('room');
+    const groupId = searchParams.get('group');
+    if (!userId && !roomId && !groupId) return;
+    const clear = () => setSearchParams({}, { replace: true });
+    if (userId) {
+      const id = parseInt(userId, 10) || 0;
+      if (id > 0) handleOpenConversation(id);
+      clear();
+      return;
+    }
+    if (roomId) {
+      // 房间列表未加载完时不消费：依赖变化（rooms/roomsLoading）后本 effect 重跑
+      if (roomsLoading) return;
+      const target = rooms.find((r) => String(r.id) === roomId);
+      if (target) {
+        setShowPrivate(false);
+        setPrivateTarget(null);
+        setActiveConv(null);
+        setActiveGroup(null);
+        handleJoinRoom(target);
+        if (isMobile) { setMobileView('room'); setMobileSidebar(null); }
+      }
+      clear();
+      return;
+    }
+    if (groupId) {
+      const id = parseInt(groupId, 10) || 0;
+      if (id > 0) {
+        groupApi.detail(id).then((g) => {
+          if (!g) return;
+          setActiveRoom(null);
+          setActiveConv(null);
+          setShowPrivate(false);
+          setPrivateTarget(null);
+          setActiveGroup(g);
+          if (isMobile) setMobileSidebar(null);
+        }).catch(() => {}).finally(clear);
+      } else {
+        clear();
+      }
+    }
+  }, [searchParams, rooms, roomsLoading]);
 
   // 包装 handleSend：成功插入后递增 scrollSignal，强制贴底（避免发送后停在中途）
   const wrappedHandleSend = useCallback((content: string, type: string) => {
@@ -452,7 +601,7 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
                 activeConvId={activeConv?.id ?? null}
                 roomsLoading={roomsLoading}
                 onSelectRoom={(room) => { setShowPrivate(false); setPrivateTarget(null); setActiveConv(null); setActiveGroup(null); handleJoinRoom(room); if (isMobile) { setMobileView('room'); setMobileSidebar(null); } }}
-                onSelectConv={(conv) => { setShowPrivate(false); setPrivateTarget(null); setActiveRoom(null); setActiveGroup(null); setActiveConv(conv); setMobileSidebar(null); if (isMobile) { setMobileView('private'); } }}
+                onSelectConv={openPrivateConv}
                 onCreateRoom={() => setShowCreateModal(true)}
                 onOpenRoomSettings={() => setShowRoomSettings(true)}
                 onOpenConversation={handleOpenConversation}
@@ -566,7 +715,10 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
                 activeConv={activeConv}
                 onClearTarget={handleClearPrivateTarget}
                 onBack={handleMobileBack}
-                onMessageSent={() => { conversationApi.list().then(setConversations).catch(() => {}); }}
+                onMessageSent={refreshConversations}
+                liveMsgs={livePrivBatch}
+                listConversations={conversations}
+                onOpenConvIdChange={handleOpenConvIdChange}
                 currentUserId={currentUser.id}
               />
             ) : (
@@ -580,7 +732,7 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
                     activeConvId={activeConv?.id ?? null}
                     roomsLoading={roomsLoading}
                     onSelectRoom={(room) => { setShowPrivate(false); setPrivateTarget(null); setActiveConv(null); setActiveGroup(null); handleJoinRoom(room); if (isMobile) { setMobileView('room'); setMobileSidebar(null); } }}
-                    onSelectConv={(conv) => { setShowPrivate(false); setPrivateTarget(null); setActiveRoom(null); setActiveGroup(null); setActiveConv(conv); setMobileSidebar(null); if (isMobile) { setMobileView('private'); } }}
+                    onSelectConv={openPrivateConv}
                     onCreateRoom={() => setShowCreateModal(true)}
                     onOpenRoomSettings={() => setShowRoomSettings(true)}
                     onOpenConversation={handleOpenConversation}
@@ -644,14 +796,20 @@ export function ChatPage({ user, onLogout }: ChatPageProps) {
                   targetUserId={privateTarget}
                   onClearTarget={handleClearPrivateTarget}
                   onBack={handleClosePrivate}
-                  onMessageSent={() => { conversationApi.list().then(setConversations).catch(() => {}); }}
+                  onMessageSent={refreshConversations}
+                  liveMsgs={livePrivBatch}
+                  listConversations={conversations}
+                  onOpenConvIdChange={handleOpenConvIdChange}
                   currentUserId={currentUser.id}
                 />
               ) : activeConv ? (
                 <PrivateChatView
                   activeConv={activeConv}
                   onBack={() => { setActiveConv(null); setCategory('recent'); }}
-                  onMessageSent={() => { conversationApi.list().then(setConversations).catch(() => {}); }}
+                  onMessageSent={refreshConversations}
+                  liveMsgs={livePrivBatch}
+                  listConversations={conversations}
+                  onOpenConvIdChange={handleOpenConvIdChange}
                   currentUserId={currentUser.id}
                 />
               ) : activeGroup ? (
