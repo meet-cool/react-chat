@@ -17,16 +17,25 @@ import {
 import { X } from 'lucide-react';
 import { confessionApi } from '../lib/api';
 import { useApp } from '../lib/AppContext';
-import { type ThemeKey, THEMES } from '../lib/themes';
+import type { ThemeKey } from '../lib/themes';
+import { CONFESSION_THEMES, type ConfessionTheme } from '../lib/confessionThemes';
 import type { Confession } from '../types';
 import { Avatar } from '../components/Avatar';
 import { ReportDialog } from '../components/ReportDialog';
 
-type ViewMode = 'card' | 'grid';
 type SortType = 'latest' | 'likes' | 'comments';
 
 /** 每页条数（与后端 per_page=20 对齐） */
 const PAGE_SIZE = 20;
+
+/** 墙 5 主题 → 旧 3 主题映射（ReportDialog 仍用 themes.ts 查找表，勿删该文件） */
+const CONF2THEME: Record<ConfessionTheme, ThemeKey> = {
+  default: 'default',
+  pink: 'pink',
+  ocean: 'ocean',
+  sunset: 'pink', // 暖色系最近旧 pink
+  midnight: 'ocean', // 深色深色系最近旧 ocean
+};
 
 interface ConfessionWallProps {
   isMainPage?: boolean;
@@ -38,7 +47,6 @@ function ConfessionCard({
   onBookmark,
   onComment,
   isLogged,
-  viewMode,
   onClick,
   addToast,
   theme,
@@ -49,17 +57,21 @@ function ConfessionCard({
   onBookmark: (slug: string) => void;
   onComment: (id: number) => void;
   isLogged: boolean;
-  viewMode: ViewMode;
   onClick: (id: number) => void;
   addToast: (msg: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
-  theme: ThemeKey;
+  theme: ConfessionTheme;
   onShare?: (c: Confession) => void;
 }) {
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [loading, setLoading] = useState(false);
   const [showReport, setShowReport] = useState(false);
-  const T = THEMES[theme];
+  // 卡片优先用帖子自带 theme 字段（与详情页同一 CONFESSION_THEMES 查找表），缺失/脏值回退墙全局主题
+  const cardTheme: ConfessionTheme =
+    c.theme && (c.theme as ConfessionTheme) in CONFESSION_THEMES
+      ? (c.theme as ConfessionTheme)
+      : theme;
+  const CT = CONFESSION_THEMES[cardTheme];
 
   const handleComment = async () => {
     if (!commentText.trim() || !isLogged) return;
@@ -83,9 +95,8 @@ function ConfessionCard({
     <div
       className="transition-colors cursor-pointer"
       style={{
-        background: T.cardBg,
-        border: `1px solid ${T.cardBorder}`,
-        ...(viewMode === 'grid' ? { display: 'flex', flexDirection: 'column' } : {}),
+        background: CT.cardBg,
+        border: `1px solid ${CT.cardBorder}`,
       }}
       onClick={() => onClick(c.id)}
     >
@@ -98,8 +109,8 @@ function ConfessionCard({
               style={{
                 width: 28,
                 height: 28,
-                background: T.labelBg,
-                color: T.primary,
+                background: CT.accentLight,
+                color: CT.accent,
                 borderRadius: '3px',
               }}
             >
@@ -108,34 +119,34 @@ function ConfessionCard({
           ) : (
             <Avatar username={c.username} avatar={c.avatar} size={28} />
           )}
-          <span className="text-sm font-medium" style={{ color: T.text }}>
+          <span className="text-sm font-medium" style={{ color: CT.text }}>
             {c.anonymous ? '匿名' : c.username}
           </span>
           {c.target_name && (
             <span
               className="text-xs px-1.5 py-0.5"
-              style={{ background: T.labelBg, color: T.primary, borderRadius: '3px' }}
+              style={{ background: CT.accentLight, color: CT.accent, borderRadius: '3px' }}
             >
               → {c.target_name}
             </span>
           )}
         </div>
-        <span className="text-xs" style={{ color: T.textMuted }}>
+        <span className="text-xs" style={{ color: CT.muted }}>
           {c.create_time_fmt}
         </span>
       </div>
 
       {/* 内容 */}
       <div className="px-4 pb-2">
-        <p className="text-sm leading-relaxed" style={{ color: T.textSecondary }}>
-          {c.content}
-        </p>
+          <p className="text-sm leading-relaxed" style={{ color: CT.textSecondary }}>
+            {c.content}
+          </p>
       </div>
 
       {/* 操作栏 */}
       <div
         className="flex items-center gap-1 px-3 py-2"
-        style={{ borderTop: `1px solid ${T.divider}`, marginTop: 'auto' }}
+        style={{ borderTop: `1px solid ${CT.divider}`, marginTop: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 左侧：互动按钮 */}
@@ -144,12 +155,9 @@ function ConfessionCard({
             onClick={() => onLike(c.slug)}
             className="btn btn-sm btn-ghost"
             style={{
-              minWidth: 32,
-              maxHeight: 26,
-              padding: '0 6px',
               ...(c.liked
-                ? { background: 'transparent', color: T.primary, borderColor: 'transparent' }
-                : { color: T.textMuted }
+                ? { background: 'transparent', color: CT.accent, borderColor: 'transparent' }
+                : { color: CT.muted }
               ),
             }}
           >
@@ -159,7 +167,7 @@ function ConfessionCard({
           <button
             onClick={() => setShowComments(!showComments)}
             className="btn btn-sm"
-            style={{ minWidth: 32, maxHeight: 26, padding: '0 6px', color: T.textMuted, background: 'transparent', border: 'none' }}
+            style={{ color: CT.muted, background: 'transparent', border: 'none' }}
           >
             <MessageCircle size={13} />
             <span className="ml-0.5 text-xs">{c.comment_count}</span>
@@ -169,10 +177,7 @@ function ConfessionCard({
               onClick={() => onBookmark(c.slug)}
               className="btn btn-sm"
               style={{
-                minWidth: 32,
-                maxHeight: 26,
-                padding: '0 6px',
-                color: c.bookmarked ? T.warning : T.textMuted,
+                color: c.bookmarked ? CT.warning : CT.muted,
                 background: 'transparent',
                 border: 'none',
               }}
@@ -189,7 +194,7 @@ function ConfessionCard({
             <button
               onClick={() => onShare(c)}
               className="btn btn-sm"
-              style={{ minWidth: 28, padding: '2px 4px', color: T.textMuted, background: 'transparent', border: 'none' }}
+              style={{ color: CT.muted, background: 'transparent', border: 'none' }}
               title="分享"
             >
               <Share2 size={13} />
@@ -198,7 +203,7 @@ function ConfessionCard({
           <button
             onClick={() => setShowReport(true)}
             className="btn btn-sm btn-ghost"
-            style={{ minWidth: 28, padding: '2px 4px', color: T.textMuted }}
+            style={{ color: CT.muted }}
             title="举报"
           >
             <MoreVertical size={13} />
@@ -211,17 +216,17 @@ function ConfessionCard({
         open={showReport}
         onClose={() => setShowReport(false)}
         onConfirm={handleReport}
-        theme={theme}
+        theme={CONF2THEME[cardTheme]}
       />
 
       {/* 评论区 */}
       {showComments && (
         <div
           className="px-4 pb-3"
-          style={{ borderTop: `1px solid ${T.divider}`, paddingTop: 12 }}
+          style={{ borderTop: `1px solid ${CT.divider}`, paddingTop: 12 }}
         >
           {!isLogged ? (
-            <p className="text-xs text-center py-2" style={{ color: T.textMuted }}>
+            <p className="text-xs text-center py-2" style={{ color: CT.muted }}>
               登录后即可评论
             </p>
           ) : (
@@ -239,9 +244,9 @@ function ConfessionCard({
                 placeholder="写下你的评论..."
                 className="flex-1 text-sm"
                 style={{
-                  background: T.inputBg,
-                  border: `1px solid ${T.cardBorder}`,
-                  color: T.text,
+                  background: CT.inputBg,
+                  border: `1px solid ${CT.cardBorder}`,
+                  color: CT.text,
                   borderRadius: '3px',
                   padding: '6px 10px',
                   outline: 'none',
@@ -251,7 +256,7 @@ function ConfessionCard({
                 onClick={handleComment}
                 disabled={loading || !commentText.trim()}
                 className="btn btn-sm"
-                style={{ padding: '4px 12px', background: 'transparent', border: 'none', color: T.textMuted }}
+                style={{ background: 'transparent', border: 'none', color: CT.muted }}
               >
                 <SendHorizonal size={14} />
               </button>
@@ -265,14 +270,13 @@ function ConfessionCard({
 
 export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
   const navigate = useNavigate();
-  const { addToast } = useApp();
+  const { addToast, theme: appTheme } = useApp();
   const [confessions, setConfessions] = useState<Confession[]>([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortType>('latest');
-  const [viewMode] = useState<ViewMode>('card');
   const [isLogged, setIsLogged] = useState(false);
   const [bgImage, setBgImage] = useState('');
   const [showQrItem, setShowQrItem] = useState<Confession | null>(null);
@@ -349,30 +353,32 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
       setSaving(false);
     }
   }, [saving, addToast]);
-  const [theme, setTheme] = useState<ThemeKey>(() => {
+  // 表白 5 主题（与发布/详情页统一）。旧 3 值 ocean/pink/default 本身是 5 key 的子集，
+  // localStorage 历史值天然兼容；脏值回退 'pink'（与发布页默认一致）
+  const [theme, setTheme] = useState<ConfessionTheme>(() => {
     const saved = localStorage.getItem('confession_theme');
-    return (saved === 'ocean' || saved === 'pink' || saved === 'default') ? saved : 'pink';
+    return saved !== null && (saved as ConfessionTheme) in CONFESSION_THEMES ? (saved as ConfessionTheme) : 'pink';
   });
 
-  const T = THEMES[theme];
+  const T = CONFESSION_THEMES[theme];
 
   useEffect(() => {
     localStorage.setItem('confession_theme', theme);
   }, [theme]);
 
+  // 海洋风格背景图按应用当前主题选深色变体（dark/high2 用 -dark），与墙内 5 主题解耦
   useEffect(() => {
+    const isDark = appTheme === 'dark' || appTheme === 'high2';
     const updateBg = () => {
-      const w = window.innerWidth;
-      const isOcean = theme === 'ocean';
-      setBgImage(w < 768
-        ? (isOcean ? 'mbbqbg-dark.svg' : 'mbbqbg.svg')
-        : (isOcean ? 'bbqbg-dark.svg' : 'bbqbg.svg')
+      setBgImage(window.innerWidth < 768
+        ? (isDark ? 'mbbqbg-dark.svg' : 'mbbqbg.svg')
+        : (isDark ? 'bbqbg-dark.svg' : 'bbqbg.svg')
       );
     };
     updateBg();
     window.addEventListener('resize', updateBg);
     return () => window.removeEventListener('resize', updateBg);
-  }, [theme]);
+  }, [appTheme]);
 
   const loadConfessions = useCallback(
     async (p = 1, searchVal?: string, sortVal?: SortType) => {
@@ -467,7 +473,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
     padding: '4px 8px',
     background: 'transparent',
     border: 'none',
-    color: T.textMuted,
+    color: T.muted,
     whiteSpace: 'nowrap',
     fontSize: 12,
   } as const;
@@ -490,7 +496,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2 min-w-0">
             {!isMainPage && (
-              <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost" style={{ minWidth: 32, padding: '4px 6px' }}>
+              <button onClick={() => navigate('/chat')} className="btn btn-sm btn-ghost">
                 <ArrowLeft size={16} />
               </button>
             )}
@@ -502,7 +508,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           <button
             onClick={() => navigate('/confessions/new')}
             className="btn btn-sm shrink-0"
-            style={{ padding: '5px 14px', background: T.primary, color: '#fff', borderColor: T.primary }}
+            style={{ background: T.accent, color: '#fff', borderColor: T.accent }}
           >
             <SendHorizonal size={14} />
             写表白
@@ -516,7 +522,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
             <Search
               size={14}
               className="absolute left-2.5 top-1/2 -translate-y-1/2"
-              style={{ color: T.textMuted }}
+              style={{ color: T.muted }}
             />
             <input
               type="text"
@@ -559,7 +565,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
           </select>
           <select
             value={theme}
-            onChange={(e) => setTheme(e.target.value as ThemeKey)}
+            onChange={(e) => setTheme(e.target.value as ConfessionTheme)}
             className="text-sm shrink-0"
             style={{
               background: T.cardBg,
@@ -574,9 +580,9 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
               maxWidth: 84,
             }}
           >
-            <option value="ocean">海洋</option>
-            <option value="pink">粉色</option>
-            <option value="default">默认</option>
+            {(Object.keys(CONFESSION_THEMES) as ConfessionTheme[]).map((k) => (
+              <option key={k} value={k}>{CONFESSION_THEMES[k].label}</option>
+            ))}
           </select>
         </div>
 
@@ -607,32 +613,22 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
       <div
         ref={listRef}
         className="flex-1 overflow-y-auto p-4"
-        style={
-          viewMode === 'grid'
-            ? {
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                gap: 16,
-                alignContent: 'start',
-              }
-            : {}
-        }
       >
         {loading && confessions.length === 0 ? (
-          <div className="flex items-center justify-center py-20" style={{ color: T.textMuted }}>
-            加载中...
-          </div>
+            <div className="flex items-center justify-center py-20" style={{ color: T.muted }}>
+              加载中...
+            </div>
         ) : confessions.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center py-20 gap-3"
-            style={{ color: T.textMuted }}
-          >
+            <div
+              className="flex flex-col items-center justify-center py-20 gap-3"
+              style={{ color: T.muted }}
+            >
             <Heart size={40} opacity={0.4} />
             <p className="text-sm">还没有表白</p>
             {isLogged && (
-              <button onClick={() => navigate('/confessions/new')} className="btn btn-sm" style={{ padding: '4px 12px', background: T.primary, color: '#fff', borderColor: T.primary }}>
-                <SendHorizonal size={14} />
-                写第一条
+                <button onClick={() => navigate('/confessions/new')} className="btn btn-sm" style={{ background: T.accent, color: '#fff', borderColor: T.accent }}>
+                  <SendHorizonal size={14} />
+                  写第一条
               </button>
             )}
           </div>
@@ -641,11 +637,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
             <div
               key={c.id}
               className="mb-3"
-              style={
-            viewMode === 'grid'
-              ? { minHeight: 200, display: 'flex', flexDirection: 'column' }
-              : { borderBottom: `1px solid ${T.divider}`, paddingBottom: '12px' }
-          }
+              style={{ borderBottom: `1px solid ${T.divider}`, paddingBottom: '12px' }}
             >
               <ConfessionCard
                 c={c}
@@ -653,14 +645,13 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
                 onBookmark={handleBookmark}
                 onComment={handleComment}
                 isLogged={isLogged}
-                viewMode={viewMode}
                 onClick={(id) => {
                   const target = confessions.find((x) => x.id === id);
                   if (target) navigate(`/confessions/${target.slug}`);
                 }}
                 addToast={addToast}
-  theme={theme}
-  onShare={handleShare}
+                theme={theme}
+                onShare={handleShare}
               />
             </div>
           ))
@@ -672,18 +663,18 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
               onClick={() => void goToPage(page - 1)}
               disabled={page <= 1 || loading}
               className="btn btn-sm"
-              style={{ color: page <= 1 || loading ? T.textMuted : T.text, opacity: page <= 1 ? 0.5 : 1 }}
+              style={{ color: page <= 1 || loading ? T.muted : T.text, opacity: page <= 1 ? 0.5 : 1 }}
             >
               上一页
             </button>
-            <span className="text-xs shrink-0" style={{ color: T.textMuted }}>
+            <span className="text-xs shrink-0" style={{ color: T.muted }}>
               第 {page} / {totalPages} 页 · 共 {total} 条
             </span>
             <button
               onClick={() => void goToPage(page + 1)}
               disabled={page >= totalPages || loading}
               className="btn btn-sm"
-              style={{ color: page >= totalPages || loading ? T.textMuted : T.text, opacity: page >= totalPages ? 0.5 : 1 }}
+              style={{ color: page >= totalPages || loading ? T.muted : T.text, opacity: page >= totalPages ? 0.5 : 1 }}
             >
               下一页
             </button>
@@ -691,23 +682,23 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
         )}
       </div>
 
-      {/* QR码弹窗（美化：卡片衬底 + 「谁对谁」文案 + 内容摘要 + 保存按钮） */}
+      {/* QR码弹窗（美化：卡片衬底 + 「谁对谁」文案 + 内容摘要 + 保存按钮；配色统一到激活的墙主题） */}
       {showQrItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)' }}
           onClick={() => setShowQrItem(null)}>
-          <div className="w-full max-w-xs flex flex-col items-center" style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 0, padding: 24 }}
+          <div className="w-full max-w-xs flex flex-col items-center" style={{ background: T.cardBg, border: `1px solid ${T.cardBorder}`, borderRadius: 0, padding: 24 }}
             onClick={(e) => e.stopPropagation()}>
             <div className="w-full flex items-center justify-between mb-3">
-              <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>分享二维码</span>
-              <button onClick={() => setShowQrItem(null)} aria-label="关闭" style={{ color: 'var(--color-text-muted)', background: 'transparent', border: 'none', cursor: 'pointer', minHeight: 44, minWidth: 44 }}><X size={18} /></button>
+              <span className="text-sm font-semibold" style={{ color: T.text }}>分享二维码</span>
+              <button onClick={() => setShowQrItem(null)} aria-label="关闭" style={{ color: T.muted, background: 'transparent', border: 'none', cursor: 'pointer', minHeight: 44, minWidth: 44 }}><X size={18} /></button>
             </div>
 
             {/* 「谁 对 谁」文案 + 内容摘要 */}
-            <div className="w-full text-center mb-3" style={{ padding: '12px 16px', background: 'var(--color-card-alt)', borderRadius: 3, border: '1px solid var(--color-divider)' }}>
-              <p className="text-sm font-semibold mb-1" style={{ color: 'var(--color-primary)' }}>
+            <div className="w-full text-center mb-3" style={{ padding: '12px 16px', background: T.accentLight, borderRadius: 3, border: `1px solid ${T.divider}` }}>
+              <p className="text-sm font-semibold mb-1" style={{ color: T.accent }}>
                 {showQrItem.anonymous ? '我' : showQrItem.username} 对 {showQrItem.target_name || '某人'} 说
               </p>
-              <p className="text-xs line-clamp-2" style={{ color: 'var(--color-text-muted)' }}>
+              <p className="text-xs line-clamp-2" style={{ color: T.muted }}>
                 {showQrItem.content.length > 50 ? showQrItem.content.slice(0, 50) + '…' : showQrItem.content}
               </p>
             </div>
@@ -722,10 +713,10 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
             <button
               onClick={() => handleSaveQr(showQrItem)}
               disabled={saving}
-              className="w-full mt-4 flex items-center justify-center gap-2 text-sm font-medium transition-all"
+              className="w-full mt-4 flex items-center justify-center gap-2 text-sm font-medium transition-opacity"
               style={{
                 minHeight: 44,
-                background: 'var(--color-primary)',
+                background: T.accent,
                 color: '#fff',
                 border: 'none',
                 borderRadius: 3,
@@ -737,7 +728,7 @@ export function ConfessionWall({ isMainPage = false }: ConfessionWallProps) {
               {saving ? '正在生成…' : '保存二维码到本地'}
             </button>
 
-            <p className="text-xs text-center mt-2" style={{ color: 'var(--color-text-muted)' }}>扫码查看完整表白</p>
+            <p className="text-xs text-center mt-2" style={{ color: T.muted }}>扫码查看完整表白</p>
           </div>
         </div>
       )}

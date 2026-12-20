@@ -18,9 +18,14 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
   accent: string;
   accentLight: string;
   // 文字
-  text: string;
-  textSecondary: string;
-  muted: string;
+   text: string;
+   textSecondary: string;
+   muted: string;
+  // 墙卡片消费补充（与详情页同源）：分隔线 / 输入背景 / 语义色
+  divider: string;
+  inputBg: string;
+  warning: string;
+  error: string;
 }> = {
   default: {
     name: 'default',
@@ -37,6 +42,10 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
     text: '#0A1628',
     textSecondary: '#1A2D44',
     muted: '#8AA0B8',
+    divider: 'var(--color-divider)',
+    inputBg: 'var(--color-bg-page)',
+    warning: 'var(--color-warning)',
+    error: 'var(--color-error)',
   },
   pink: {
     name: 'pink',
@@ -53,6 +62,10 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
     text: '#8B1A4D',
     textSecondary: '#C2185B',
     muted: 'rgba(183,105,133,0.7)',
+    divider: 'rgba(255,105,180,0.18)',
+    inputBg: 'rgba(0,0,0,0.08)',
+    warning: '#fbbf24',
+    error: '#f87171',
   },
   ocean: {
     name: 'ocean',
@@ -69,6 +82,10 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
     text: '#E6F5FF',
     textSecondary: '#B0D4F1',
     muted: 'rgba(140,190,220,0.6)',
+    divider: 'rgba(79,195,247,0.15)',
+    inputBg: 'rgba(0,0,0,0.25)',
+    warning: '#fbbf24',
+    error: '#f87171',
   },
   sunset: {
     name: 'sunset',
@@ -85,6 +102,10 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
     text: '#FFE0B2',
     textSecondary: '#FFCC80',
     muted: 'rgba(255,183,77,0.6)',
+    divider: 'rgba(255,152,0,0.18)',
+    inputBg: 'rgba(0,0,0,0.25)',
+    warning: '#fbbf24',
+    error: '#f87171',
   },
   midnight: {
     name: 'midnight',
@@ -101,6 +122,10 @@ export const CONFESSION_THEMES: Record<ConfessionTheme, {
     text: '#E8DAFF',
     textSecondary: '#CE93D8',
     muted: 'rgba(186,130,200,0.6)',
+    divider: 'rgba(156,39,240,0.2)',
+    inputBg: 'rgba(0,0,0,0.25)',
+    warning: '#fbbf24',
+    error: '#f87171',
   },
 };
 
